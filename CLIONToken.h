@@ -1,4 +1,5 @@
 #pragma once
+#include "magic_enum/magic_enum.hpp"
 
 enum TokenType {
 	RAW_TOKEN,
@@ -39,5 +40,12 @@ struct Token {
 		return !(*this == other);
 	}
 
+	operator std::string () const {
+		std::string str = "";
+		str += magic_enum::enum_name(type);
+		str += ": " + value + " on line: " + std::to_string(line);
+
+		return str;
+	}
 };
 

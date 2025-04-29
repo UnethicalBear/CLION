@@ -43,7 +43,7 @@ TokenType CheckExprReturn(TokenType& lv, TokenType& rv, std::string& oper) {
 	}
 }
 
-std::string ConvertTokensToMathString(std::vector<Token> tv) {
+std::string ConvertTokensToMathString(std::vector<Token> tv, bool forceSucces=false) {
 	std::string output = "";
 
 	for (Token &t : tv) {
@@ -51,10 +51,10 @@ std::string ConvertTokensToMathString(std::vector<Token> tv) {
 			output += t.value;
 			continue;
 		}
-		else if (t.type == FLOAT_LITERAL || t.type == BOOL_LITERAL || t.type == INT_LITERAL || t.type == STR_LITERAL) {
+		else if (t.type == FLOAT_LITERAL || t.type == INT_LITERAL || t.type == STR_LITERAL) {
 			output += (t.type+48);	// need to add 48 to make ascii happy
 		}
-		else {
+		else if (!forceSucces) {
 			std::cerr << "CLION ERROR: <" << t.value << "> does not form a valid rvalue\n";
 			exit(1);
 		}
@@ -62,7 +62,7 @@ std::string ConvertTokensToMathString(std::vector<Token> tv) {
 	return output;
 }
 
-std::vector<std::string> MathStringToRPN(std::string input) {
+std::vector<std::string> MathStringToRPN(std::string input, bool allowLetters=false) {
 	// Step 1: format the string as a list
 	std::vector<std::string> FormattedInput = {};
 	std::string TempNum = "";
@@ -83,9 +83,12 @@ std::vector<std::string> MathStringToRPN(std::string input) {
 				}
 			}
 			// Add the current character as this is an operator
-			if (c == '*' || c == '/' || c == '+' || c == '-' || c == '(' || c == ')') {
+			if (c == '*' || c == '/' || c == '+' || c == '-' || c == '(' || c == ')' || allowLetters) {
 				TempNum = c;
 				FormattedInput.emplace_back(TempNum);
+			}
+			else {
+				return {};
 			}
 
 			// clear tempstring
@@ -222,13 +225,11 @@ TokenType GetExpressionReturnType(std::vector<Token> &expression) {
 float EvaluateRPNString(std::vector<std::string> &TokenisedInput) {
 	std::stack<float> RPNStack;
 
-	//while (TokenisedInput.size()) {
-
 	for (int i = 0; i < TokenisedInput.size(); i++) {
 		std::string top = TokenisedInput[i];
 
-		std::cout << "TOP: " << top << "\n";
 		if (top != "+" && top != "-" && top != "/" && top != "*") {
+
 			RPNStack.push(std::stof(top));
 			continue;
 		}
