@@ -22,6 +22,8 @@ enum TokenType {
 
 	B_OPERATOR,
 	M_OPERATOR,	// maths operators (/*+-)
+
+	TYPEID
 };
 
 struct Token {
@@ -49,3 +51,46 @@ struct Token {
 	}
 };
 
+
+std::unordered_map<std::string, TokenType> LexerLookupTable = {
+	{"==", COMPARATOR},
+	{"!=", COMPARATOR},
+	{"<=", COMPARATOR},
+	{">=", COMPARATOR},
+	{"<", COMPARATOR},
+	{">", COMPARATOR},
+
+
+	{"(", L_BRACKET},
+	{")", R_BRACKET},
+	{"{", L_BRACE},
+	{"}", R_BRACE},
+
+	{",", COMMA},
+	{";", SEMICOLON},
+	{"=", EQUALS},
+
+	{"entrypoint", KEYWORD},
+	{"state", KEYWORD},
+	{"accept", KEYWORD},
+	{"reject", KEYWORD},
+	{"transition", KEYWORD},
+	{"when", KEYWORD},
+
+	{"const", KEYWORD},
+	{"global", KEYWORD},
+	{"static", KEYWORD},
+
+	{"print", FUNCTION},
+	{"read", FUNCTION},
+	{"exit", FUNCTION},
+
+	{"int", TYPEID},
+	{"string", TYPEID},
+	{"float", TYPEID},
+
+	{"+", M_OPERATOR},
+	{"/", M_OPERATOR},
+	{"-", M_OPERATOR},
+	{"*", M_OPERATOR},
+};

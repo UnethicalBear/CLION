@@ -5,47 +5,13 @@
 #include <exception>
 #include <map>
 
-#include "CLIONToken.h"
-#include "CLIONMath.h"
+#include "AssemblyWriter.h"
 
 #include "magic_enum/magic_enum.hpp"
-
-
-std::map<std::string, TokenType> LexerLookupTable = {
-	{"==", COMPARATOR},
-	{"!=", COMPARATOR},
-	{"<=", COMPARATOR},
-	{">=", COMPARATOR},
-	{"<", COMPARATOR},
-	{">", COMPARATOR},
-
-
-	{"(", L_BRACKET},
-	{")", R_BRACKET},
-	{"{", L_BRACE},
-	{"}", R_BRACE},
-
-	{",", COMMA},
-	{";", SEMICOLON},
-	{"=", EQUALS},
-
-	{"entrypoint", KEYWORD},
-	{"state", KEYWORD},
-	{"accept", KEYWORD},
-	{"reject", KEYWORD},
-	{"transition", KEYWORD},
-	{"when", KEYWORD},
-
-	{"print", FUNCTION},
-	{"read", FUNCTION},
-	{"exit", FUNCTION}
-};
 
 static void CreateToken(std::string &contents, std::vector<Token> &output) {
 	if (contents.empty())
 		return;
-
-	//std::cout << "TESTING FOR TOKEN: " << contents << "\n";
 
 	// step 1: is this a valid int or float literal?
 	if (IsValidFloatingPoint(contents)) {
@@ -129,15 +95,13 @@ static std::vector<Token> LexFile(std::string &ProcessedContents) {
 				CreateToken(tmpBuffer, output);
 			}
 
-			else if (c == '(' || c == ')' || c == '{' || c == '}' || c == ';') {
+			else if (c == '(' || c == ')' || c == '{' || c == '}' || c == ';' || c=='+' || c=='-' || c == '/' || c == '*') {
 				CreateToken(tmpBuffer, output);
 				std::string tmp = std::string(1, c); 
-				//std::cout << "TMP: " << tmp << std::endl;
 				CreateToken(tmp, output);
 			}
 
 			else if (c != '\t' && c != ' ' && c != '\n'){
-				//std::cout << "CURRENT: <" << c << ">\n";
 				tmpBuffer += c; 
 			}
 
@@ -157,7 +121,31 @@ static std::vector<Token> LexFile(std::string &ProcessedContents) {
 	return output;
 }
 
+static std::vector<std::vector<Token>> SeperateStatments(std::vector<Token>& LexedContents) {
+	std::vector<std::vector<Token>> output = {};
+
+	std::vector<Token> tmp;
+
+	for (Token& t : LexedContents) {
+		if (t.type == SEMICOLON) {
+			output.push_back(tmp);
+			tmp = {};
+		}
+		else {
+			tmp.push_back(t);
+		}
+	}
+	if (tmp.size()) {
+		output.push_back(tmp);
+	}
+
+	return output;
+}
+
 int main(){
+	AssemblyWriter AssemblyHandler;
+	AssemblyHandler.Begin("out/out.asm");
+
 	std::ifstream InputFile("test.cl");
 
 	char prev = ' ';
@@ -195,15 +183,22 @@ int main(){
 		else {
 			contents += current;
 		}
-
-		prev =  current;
+		prev = current;
 	}
 
-	//std::cout << "Processed file contents: " << contents << std::endl;
+	std::vector<Token> FileTokens = LexFile(contents);
 
-	auto x = LexFile(contents);
+	// all statements are seperated by a semicolon, except for scopes which are started with a { and ended by a }.
 
-	for (auto& y : x) {
-		std::cout << "type: " << magic_enum::enum_name(y.type) << " with value: <" << y.value << "> on line: " << y.line << std::endl;
+	for (auto& y : FileTokens) {
+		std::cout << std::string(y) << std::endl;
 	}
+
+	std::vector<std::vector<Token>> Statments = SeperateStatments(FileTokens);
+
+	for (auto& statement : Statments) {
+		AssemblyHandler.ParseStatement(statement);
+	}
+
+	AssemblyHandler.Write();
 }
