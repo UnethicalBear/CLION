@@ -1,12 +1,22 @@
 #pragma once
-#include "CLIONCommon.h"
-#include "CLIONToken.h"
+
+#ifndef CLION_GRAMMAR_H
+#define CLION_GRAMMAR_H
+
+#include "CLIONMath.h"
 #include "magic_enum/magic_enum.hpp"
 
 #include <vector>
 
+std::unordered_map<std::string, TokenType> TypeIDtoLiteral = {
+	{"string", STR_LITERAL},
+	{"int", INT_LITERAL},
+	{"float", FLOAT_LITERAL},
+};
+
 #define ONE_ARG_OF(...) CLIONArgument({__VA_ARGS__})
 #define ARG(argtype) CLIONArgument({argtype})
+#define NO_SIGNATURE {}
 
 struct CLIONArgument {
 
@@ -46,7 +56,6 @@ struct CLIONArgument {
 };
 
 struct CLION_Function  {
-	bool IsFunction = true;
 	std::string name;
 
 	std::vector<CLIONArgument> signature;
@@ -54,11 +63,14 @@ struct CLION_Function  {
 	std::vector<std::vector<Token>> formattedtokens;
 	std::vector<Token> tmp;
 
-	TokenType TmpReturnVal;
+	TokenType TmpReturnVal = RAW_TOKEN;
+
+	CLION_Function(std::string name, std::vector<CLIONArgument> sig) : name(name), signature(sig) {}
+	CLION_Function() : name("NULL"), signature({}) {}
 
 	/* the job of parse is simply to check if the arguments are correct, and to return
 	them neatly as a list of tokens for each argument */
-	std::vector<std::vector<Token>> Parse(std::vector<Token> args) {
+	std::vector<std::vector<Token>> Parse(std::vector<Token>& args) {
 		// this is a function, so the aim is to see:
 		//	1. do the args supplied match the function signature
 		//	2. if they do, return them nice and formatted so we can 
@@ -100,6 +112,9 @@ struct CLION_Function  {
 			case FLOAT_LITERAL:
 			case STR_LITERAL:
 			case RAW_TOKEN:
+			case M_OPERATOR:
+			case L_BRACKET:
+			case R_BRACKET:
 				tmp.push_back(tok);
 				break;
 			
@@ -114,35 +129,96 @@ struct CLION_Function  {
 
 		return formattedtokens;
 	}
-
-	CLION_Function(std::string name, std::vector<CLIONArgument> sig) : name(name), signature(sig) {}
 };
 
 struct CLION_Keyword {
-	bool IsFunction = false;
 	std::string name;
 
 	std::vector<CLIONArgument> signature;
 
-	std::vector<std::vector<Token>> Parse(std::vector<Token> args) {
-		return {};
+	std::vector<Token> formattedtokens;
+
+	TokenType TmpReturnVal = RAW_TOKEN;
+
+	CLION_Keyword(std::string name, std::vector<CLIONArgument> sig) : name(name), signature(sig) {}
+	CLION_Keyword() : name("NULL"), signature({}) {}
+
+	/* the job of parse is simply to check if the arguments are correct, and to return
+	them neatly as a list of tokens for each argument */
+	std::pair<std::vector<Token>, std::vector<Token>> ParseAssignment(std::vector<Token>&args, TokenType desired, bool bareLHS=false) {
+		// _____ = ____, RHS evaulates to desired type
+
+		// the lhs may only contain raw tokens and keywords
+		// the rhs may only contain:
+		//		literals
+		//		raw tokens
+		//		
+
+		bool seenEquals = false;
+
+		std::vector<Token> LHS = {};
+		std::vector<Token> RHS = {};
+
+		std::vector<Token> tmp = {};
+
+		int i = 0;
+		for (Token& tok : args) {
+			switch (tok.type) {
+
+			case EQUALS:
+				if (seenEquals) {
+					RaiseCLIONError(213123, "Cannot have assignment within assignment", 0);
+				}
+				seenEquals = true;
+				LHS = tmp;
+				tmp.clear();
+				break;
+
+			case RAW_TOKEN:
+				tmp.push_back(tok);
+				break;
+
+			case INT_LITERAL:
+			case FLOAT_LITERAL:
+			case STR_LITERAL:
+			case M_OPERATOR:
+			case L_BRACKET:
+			case R_BRACKET:
+				// these are allowed on the RHS but not the LHS
+				if (!seenEquals) {
+					RaiseCLIONError(213323, "Literals are not constituents of a valid lvalue", 0);
+				}
+				else {
+					tmp.push_back(tok);
+				}
+				break;
+
+			case KEYWORD:
+				if (bareLHS && !seenEquals) {
+					RaiseCLIONError(213323, "Cannot use keyword to assign on LHS of expression", 0);
+				}
+				else {
+					tmp.push_back(tok);
+					break;
+				}
+			}
+		}
+
+		RHS = tmp;
+
+		auto returntype = GetExpressionReturnType(RHS);
+
+		if (returntype != desired) {
+			std::string message = "RHS of assignment is of type ";
+			message += magic_enum::enum_name(returntype);
+			message += ", expected: ";
+			message += magic_enum::enum_name(desired);
+
+			RaiseCLIONError(253323, message, 0);
+		}
+
+		return { LHS, RHS };
 	}
-
-	CLION_Keyword(std::string name, std::vector<CLIONArgument> sig): name(name), signature(sig){}
 };
 
-std::vector<CLION_Function> CLION_BUILTIN_FUNCS = {
-	CLION_Function("print",
-		{
-			ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)	// print(...)
-		}
-	),
-	CLION_Function("println",
-		{
-			ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)	// println(...) is like print but ends with \n
-		}
-	),
-
-	CLION_Function("input",{})									// input() takes no arguments
-};
-
+#endif // CLION_GRAMMAR_H

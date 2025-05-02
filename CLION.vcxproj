@@ -131,6 +131,7 @@
     <ClCompile Include="CLION.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="AssemblyWriter.h" />
     <ClInclude Include="CLIONCommon.h" />
     <ClInclude Include="CLIONMath.h" />
     <ClInclude Include="CLIONGrammar.h" />
@@ -138,6 +139,8 @@
     <ClInclude Include="CLIONWinNASM.h" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="out\out.asm" />
+    <None Include="test.asm" />
     <None Include="test.cl" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

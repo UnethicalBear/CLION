@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <map>
 
+#include "magic_enum/magic_enum.hpp"
+
 #include "CLIONToken.h"
 #include "CLIONCommon.h"
 
@@ -43,7 +45,8 @@ TokenType CheckExprReturn(TokenType& lv, TokenType& rv, std::string& oper) {
 	}
 }
 
-std::string ConvertTokensToMathString(std::vector<Token> tv, bool forceSucces=false) {
+// This function converts a vector of tokens into a std::string using their types rather than their values.
+static std::string ConvertTokensToMathString(std::vector<Token> tv, bool forceSuccess=false) {
 	std::string output = "";
 
 	for (Token &t : tv) {
@@ -54,14 +57,112 @@ std::string ConvertTokensToMathString(std::vector<Token> tv, bool forceSucces=fa
 		else if (t.type == FLOAT_LITERAL || t.type == INT_LITERAL || t.type == STR_LITERAL) {
 			output += (t.type+48);	// need to add 48 to make ascii happy
 		}
-		else if (!forceSucces) {
-			std::cerr << "CLION ERROR: <" << t.value << "> does not form a valid rvalue\n";
+		else if (!forceSuccess) {
+			std::cerr << "CLION ERROR: " << magic_enum::enum_name(t.type) << " <" << t.value << "> does not form a valid rvalue\n";
 			exit(1);
 		}
 	}
 	return output;
 }
 
+// Convert a vector of tokens from infix to postfix
+std::vector<Token> TokenInfixExprToRPN(std::vector<Token>& expression) {
+	// Step 1: format the string as a list
+	std::vector<Token> FormattedInput = {};
+
+	Token prev(RAW_TOKEN, "", 0);
+	
+	for (Token& t : expression) {
+		// only thing that needs to happen here is to convert -3 to 0-3
+		if (t == Token(M_OPERATOR, "-", 0)) {
+			if (prev.type != FLOAT_LITERAL && prev.type != INT_LITERAL) {
+				FormattedInput.emplace_back(INT_LITERAL, "0", 0);
+			}
+		}
+		FormattedInput.push_back(t);
+	}
+
+	// Step 2: Shunting yard time to convert to RPN!
+
+	// reserve as many things are as in formatted input but we shouldn't need to use all of them
+	std::vector<Token> RPNQueue;
+	std::stack<Token> RPNStack;
+
+	std::map<std::string, int> Precedence = {
+		{Token(M_OPERATOR, "+", 0),1},
+		{Token(M_OPERATOR, "-", 0),1},
+		{Token(M_OPERATOR, "*", 0),2},
+		{Token(M_OPERATOR, "/", 0),2}
+	};
+
+	for (auto& token : FormattedInput) {
+		if (token.type == M_OPERATOR) {
+			//  While there's an operator on the top of the stack with greater precedence:
+			//		Pop operators from the stack onto the output queue
+			//	Then push the current operator onto the stack
+
+			while (RPNStack.size()) {
+				Token top = RPNStack.top();
+
+				int topPrecendence = MapSafeGet(Precedence, top, -1);
+
+				if (topPrecendence == -1) {
+					// this isn't an operator
+					break;
+				}
+				// this operator has a greater precendence 
+				if (MapSafeGet(Precedence, token, -1) <= topPrecendence) {
+					RPNQueue.emplace_back(
+						top
+					);
+					RPNStack.pop();
+				}
+				else {
+					RPNStack.pop();
+					break;
+				}
+			}
+			RPNStack.push(token);
+		}
+		else if (token.type == L_BRACKET) {
+			RPNStack.push(token);
+		}
+		else if (token.type == R_BRACKET) {
+			while (RPNStack.size()) {
+				Token top = RPNStack.top();
+
+				if (top.type != L_BRACKET) {
+					RPNQueue.push_back(top);
+					RPNStack.pop();
+				}
+				else {
+					RPNStack.pop();
+					break;
+				}
+			}
+		}
+		else {	// this is a number
+			RPNQueue.push_back(token);
+		}
+	}
+	while (RPNStack.size()) {
+		Token top = RPNStack.top();
+		if (top.type != L_BRACKET) {
+			RPNQueue.push_back(top);
+		}
+		RPNStack.pop();
+	}
+
+	//std::cout << "=====\n";
+	//for (auto& q : RPNQueue) {
+	//	std::cout << std::string(q) << "\n";
+	//}
+	//std::cout << "=====\n";
+
+	return RPNQueue;
+}
+
+// This expression converts an infix string into a postfix string
 std::vector<std::string> MathStringToRPN(std::string input, bool allowLetters=false) {
 	// Step 1: format the string as a list
 	std::vector<std::string> FormattedInput = {};
@@ -196,6 +297,7 @@ std::vector<std::string> MathStringToRPN(std::string input, bool allowLetters=fa
 	return RPNQueue;
 }
 
+// This function checks the type of an RPN maths expression
 TokenType EvaluateExprString(std::vector<std::string> TokenisedInput) {
 	std::stack<TokenType> RPNStack;
 
@@ -218,10 +320,12 @@ TokenType EvaluateExprString(std::vector<std::string> TokenisedInput) {
 	return RPNStack.top();
 }
 
-TokenType GetExpressionReturnType(std::vector<Token> &expression) {
+// This function gets the type of an infix expression
+inline TokenType GetExpressionReturnType(std::vector<Token> &expression) {
 	return EvaluateExprString(MathStringToRPN(ConvertTokensToMathString(expression)));
 }
 
+// This function evaulates a std::string vector RPN equation
 float EvaluateRPNString(std::vector<std::string> &TokenisedInput) {
 	std::stack<float> RPNStack;
 
@@ -247,6 +351,38 @@ float EvaluateRPNString(std::vector<std::string> &TokenisedInput) {
 			RPNStack.push(b - a);
 		}
 		else if (TokenisedInput[i] == "/") {
+			RPNStack.push(b / a);
+		}
+	}
+
+	return RPNStack.top();
+}
+
+// This function evaulates a Token vector RPN equation
+float EvaluateRPNTokenString(std::vector<Token>& TokenisedInput) {
+	std::stack<float> RPNStack;
+
+	for (int i = 0; i < TokenisedInput.size(); i++) {
+		Token top = TokenisedInput[i];
+
+		if (top.type != M_OPERATOR) {
+			RPNStack.push(std::stof(top.value));
+			continue;
+		}
+
+		float a = RPNStack.top(); RPNStack.pop();
+		float b = RPNStack.top(); RPNStack.pop();
+
+		if (top.value == "+") {
+			RPNStack.push(b + a);
+		}
+		else if (top.value == "*") {
+			RPNStack.push(b * a);
+		}
+		else if (top.value == "-") {
+			RPNStack.push(b - a);
+		}
+		else if (top.value == "/") {
 			RPNStack.push(b / a);
 		}
 	}

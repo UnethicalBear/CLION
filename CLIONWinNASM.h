@@ -4,6 +4,7 @@ constexpr auto CLION_BEGIN_FILE = R"(
 global _main
     extern printf
     extern scanf
+
 )";
 
 constexpr auto CLION_BEGIN_DATA = R"(
