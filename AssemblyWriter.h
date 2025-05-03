@@ -32,25 +32,35 @@ private:
 
 	};
 
-	//bool ReplaceRawTokens(std::vector<Token>& input, bool compiletime = true) const {
-	//	for (auto& t : input) {
-	//		if (t.type == RAW_TOKEN) {
-	//			auto replacement = MapSafeGet(GlobalConstants, t.value, Token(RAW_TOKEN, "", 0));
+	std::pair<bool, std::vector<Token>> ReplaceRawTokens(std::vector<Token>& input, bool compiletime = true) const {
+		std::vector<Token> out = {};
 
-
-	//			if (replacement.type == RAW_TOKEN) {
-	//				std::cout << "CANNOT compile time evaulate\n";
-	//				// no constant has this key so cannot compile-time execute
-	//				return { false, Token(RAW_TOKEN, "",0) };
-	//			}
-	//			else {
-	//				std::cout << "Replaced: " << std::string(t) << " with " << std::string(replacement) << std::endl;
-	//				t = replacement;
-	//			}
-	//		}
-
-	//	}
-	//}
+		for (auto& t : input) {
+			if (t.type == RAW_TOKEN) {
+				auto replacement = MapSafeGet(GlobalConstants, t.value, Token(RAW_TOKEN, "", 0));
+				std::cout << "search for: " << t.value << ", got: " << std::string(replacement) << std::endl;
+				if (replacement.type == RAW_TOKEN) {
+					if (compiletime) {
+						std::cout << "CANNOT compile time evaulate\n";
+						// no constant has this key so cannot compile-time execute
+						return { false, {} };
+					}
+					else {
+						//auto replacement = MapSafeGet(GlobalVariables, t.value, Token(RAW_TOKEN, "", 0));
+						// repeat for variables as this is not compile time
+					}
+				}
+				else {
+					std::cout << "Replaced: " << std::string(t) << " with " << std::string(replacement) << std::endl;
+					out.push_back(replacement);
+				}
+			}
+			else {
+				out.push_back(t);
+			}
+		}
+		return { true, out };
+	}
 
 	std::pair<bool, float> CompileTimeEvaluate(std::vector<Token>& input) const {
 		for (auto& t : input) {
@@ -91,6 +101,8 @@ private:
 			else if (value.type == INT_LITERAL) {
 				_data += "\t__cl__" + ConstName + " dd " + value.value + ", 0\n";
 			}
+
+			GlobalConstants.insert({ ConstName, value });
 		}
 	}
 
@@ -145,26 +157,22 @@ section .data
 				std::cout << "ERROR - function doesn't exist!";
 				return;
 			}
+
+			// functions must be wrapped in (), so check the first and last token in the statement
 			else if (statement[0] != Token(L_BRACKET, "(", 0) || statement.back() != Token(R_BRACKET, ")", 0)) {
 				std::cout << "ERROR - function args require (...)!";
 				std::cout << std::string(statement[0]) << " " << std::string(statement.back());
 				return;
 			}
 
+			// get rid of the brackets now as they do nothing functional
 			statement.erase(statement.begin());
 			statement.pop_back();
 			
 			std::cout << "evaluating function: " << t0.value << std::endl;
 			
+			// get the args supplied to this function and check them against the signature of the function
 			std::vector<std::vector<Token>> args = statement_func.Parse(statement);
-
-			//for (auto& arg : args) {
-			//	for (auto& tok : arg)
-			//		std::cout << std::string(tok) << " ";
-			//	
-			//	std::cout << "\n";
-			//}
-
 
 			if (t0.value == "print") {
 				auto& toPrint = args[0];
@@ -176,35 +184,48 @@ section .data
 				if (printType == STR_LITERAL) {
 				}
 			}
-			 
 		}
 		else if (t0.type == KEYWORD) {
-			//std::cout << "keyword: " << t0.value << std::endl;
-
 #pragma region KEYWORD - GLOBAL 
-			if (t0.value == "global") {
 
-				if (statement[0] == Token(KEYWORD, "const",0)) { // global const int x = 10;
+			if (t0.value == "global") {		// we are creating either a global variable or a global constant
 
-					if (statement[1].type != TYPEID) {
+				if (statement[0] == Token(KEYWORD, "const", 0)) { // global const int x = 10;
+
+					if (statement[1].type != TYPEID) {	// after the const, we need a type declaration
 						RaiseCLIONError(111000, "Invalid keyword argument, expected typeid in declaration.");
 						return;
 					}
-					TokenType assignmentType = TypeIDtoLiteral[statement[1].value];
 
-					std::cout << "creating const of type: " << statement[1].value << "\n";
+					TokenType assignmentType = TypeIDtoLiteral[statement[1].value]; // grab the supplied type as a tok type
 
-					statement.erase(statement.begin()); // now only have int x = 10;
-					statement.erase(statement.begin()); // now only have x = 10;
+					//std::cout << "creating const of type: " << statement[1].value << "\n";
 
-					auto& sig = BuiltinKeywords["global"];
-					auto args = sig.ParseAssignment(statement, assignmentType, true);
-					
+														// we start with const int x = 10
+					statement.erase(statement.begin()); // now only have int x = 10
+					statement.erase(statement.begin()); // now only have x = 10 (bare LHS)
+
+					auto& sig = BuiltinKeywords["global"]; // expected signature of the global keyword
+
+					auto args = sig.ParseAssignmentStage1(statement, assignmentType, true);
+					// its now time to replace raw tokens in the RHS
+
+					auto compileTimeArgs = ReplaceRawTokens(args.second);
+
+					if (!compileTimeArgs.first) {
+						RaiseCLIONError(3847591, "Attempting to set const to a non-const");
+					}
+
+					if (!sig.ParseAssignmentStage2(compileTimeArgs.second, assignmentType)) {
+						RaiseCLIONError(3847591, "Attempting to set const to a non-const");
+					}
+
+
 					std::string ConstName = args.first[0].value;
 
 					// now it is time to calculate our value
 
-					auto CompileTimeValue = CompileTimeEvaluate(args.second);
+					auto CompileTimeValue = CompileTimeEvaluate(compileTimeArgs.second);
 
 					if (!CompileTimeValue.first) {
 						RaiseCLIONError(3145, "Attempt to define a constant with a variable value");
@@ -224,8 +245,12 @@ section .data
 							Token(STR_LITERAL, std::to_string(CompileTimeValue.second), 0));
 					}
 				}
-#pragma endregion 
 			}
+#pragma endregion 
+#pragma region KEYWORD - CONST
+			else if (t0.value == "const")
+				RaiseCLIONError(1234132412, "scopes are not supported yet. Try defining as global const.");
+#pragma endregion
 		}
 	}
 };

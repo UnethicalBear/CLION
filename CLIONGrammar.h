@@ -143,16 +143,15 @@ struct CLION_Keyword {
 	CLION_Keyword(std::string name, std::vector<CLIONArgument> sig) : name(name), signature(sig) {}
 	CLION_Keyword() : name("NULL"), signature({}) {}
 
-	/* the job of parse is simply to check if the arguments are correct, and to return
-	them neatly as a list of tokens for each argument */
-	std::pair<std::vector<Token>, std::vector<Token>> ParseAssignment(std::vector<Token>&args, TokenType desired, bool bareLHS=false) {
+	// ParseAssignmentStage1 checks for a valid LHS and RHS, but cannot check if the RHS is of the correct type.
+	std::pair<std::vector<Token>, std::vector<Token>> ParseAssignmentStage1(std::vector<Token>& args, TokenType desired, bool bareLHS = false) {
 		// _____ = ____, RHS evaulates to desired type
 
 		// the lhs may only contain raw tokens and keywords
 		// the rhs may only contain:
 		//		literals
 		//		raw tokens
-		//		
+		// if the lhs is "bare", it should only contain a single raw token, in case the required data on the LHS has already been processed and stripped.
 
 		bool seenEquals = false;
 
@@ -206,6 +205,16 @@ struct CLION_Keyword {
 
 		RHS = tmp;
 
+		//if (LHS.size() != 1 && bareLHS) {
+		//	RaiseCLIONError(213323, "Cannot use keyword to assign on LHS of expression", 0);
+		//}
+
+		return { LHS, RHS };
+	}
+	
+	// This function is called after the raw tokens have been stripped from the RHS, ready for type assertion
+	bool ParseAssignmentStage2(std::vector<Token>&RHS, TokenType desired, bool RequireCompileTime = true) {
+
 		auto returntype = GetExpressionReturnType(RHS);
 
 		if (returntype != desired) {
@@ -215,9 +224,9 @@ struct CLION_Keyword {
 			message += magic_enum::enum_name(desired);
 
 			RaiseCLIONError(253323, message, 0);
+			return false;
 		}
-
-		return { LHS, RHS };
+		return true;
 	}
 };
 

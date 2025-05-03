@@ -194,6 +194,8 @@ int main(){
 		std::cout << std::string(y) << std::endl;
 	}
 
+	std::cout << "======================================================================" << std::endl;
+
 	std::vector<std::vector<Token>> Statments = SeperateStatments(FileTokens);
 
 	for (auto& statement : Statments) {
