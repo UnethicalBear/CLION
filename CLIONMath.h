@@ -46,7 +46,7 @@ TokenType CheckExprReturn(TokenType& lv, TokenType& rv, std::string& oper) {
 }
 
 // This function converts a vector of tokens into a std::string using their types rather than their values.
-static std::string ConvertTokensToMathString(std::vector<Token> tv, bool forceSuccess=false) {
+static std::string ConvertTokensToMathString(std::vector<Token> &tv, bool forceSuccess=false) {
 	std::string output = "";
 
 	for (Token &t : tv) {
@@ -285,7 +285,7 @@ std::vector<std::string> MathStringToRPN(std::string input, bool allowLetters=fa
 }
 
 // This function checks the type of an RPN maths expression
-TokenType EvaluateExprString(std::vector<std::string> TokenisedInput) {
+static TokenType EvaluateExprString(std::vector<std::string> TokenisedInput) {
 	std::stack<TokenType> RPNStack;
 
 	for (int i = 0; i < TokenisedInput.size(); i++) {

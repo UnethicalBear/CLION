@@ -76,7 +76,7 @@ struct CLION_Function  {
 		//	2. if they do, return them nice and formatted so we can 
 
 		args.emplace_back(
-			COMMA, ",", -1
+			COMMA, ",", args[0].line
 		);
 
 		int i = 0;

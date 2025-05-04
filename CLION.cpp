@@ -45,7 +45,6 @@ static void CreateToken(std::string &contents, std::vector<Token> &output, bool 
 		{
 			// otherwise, raw token to be evaluated later.
 			output.emplace_back(RAW_TOKEN, contents, line, scope);
-			std::cout << "couldn't evaulate: " << output.back() << "";
 		}
 	}
 	// reset contents for next buffer
@@ -65,8 +64,12 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 			if (IsString) {
 				if (c == '\"' && prev != '\\') { // ignore " if \" written
 					// end this string
-					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
-
+					output.emplace_back(
+						STR_LITERAL,
+						tmpBuffer,
+						i + 1,
+						IsGlobalScope ? 0 : ScopeCounter
+					);
 					tmpBuffer = "";
 					IsString = false;
 				}
@@ -83,7 +86,7 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					c == '�' ||
 					c == '`' ||
 					c == '¦' ||
-					c == '�' ||
+					//c == '�' ||
 					c == '$' ||
 					c == '^' ||
 					c == ']' ||
@@ -116,7 +119,7 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					IsGlobalScope = false;
 					ScopeCounter++;
 
-					std::cout << "scope " << ScopeCounter << " created " << "on line: " << i+1 << "\n";
+					//std::cout << "scope " << ScopeCounter << " created " << "on line: " << i+1 << "\n";
 				}
 
 				else if (c == '}') {
@@ -129,7 +132,7 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					std::string tmp = std::string(1, c);
 					CreateToken(tmp, output, IsGlobalScope, ScopeCounter, i + 1);
 
-					std::cout << "scope " << ScopeCounter << " ended " << "on line: " << i + 1 << "\n";
+					//std::cout << "scope " << ScopeCounter << " ended " << "on line: " << i + 1 << "\n";
 				}
 
 				else if (c == '(' || c == ')' || c == ';' || c == '+' || c == '-' || c == '/' || c == '*') {
@@ -140,14 +143,6 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 
 				else if (c != '\t' && c != ' ' && c != '\n') {
 					tmpBuffer += c;
-				}
-
-			}
-
-			if (c == '\n') {
-				if (!IsString && tmpBuffer.size()) {
-					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i+1);
-					tmpBuffer = "";
 				}
 			}
 			prev = c;
