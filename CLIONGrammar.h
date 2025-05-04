@@ -88,7 +88,7 @@ struct CLION_Function  {
 					std::string s = "Too many arguments supplied to function call, expected: ";
 					s += std::to_string(signature.size()) + ", got at least: " + std::to_string(i);
 
-					RaiseCLIONError(101, s);
+					RaiseCLIONError(101, s, tok.line);
 				}
 
 				formattedtokens.push_back(tmp);
@@ -101,7 +101,7 @@ struct CLION_Function  {
 					std::string s = "Invalid argument, expected: " + signature[i].GetOptionStr();
 					s += ", got ";
 					s += magic_enum::enum_name(TmpReturnVal);
-					RaiseCLIONError(101, s);
+					RaiseCLIONError(101, s, tok.line);
 				}
 
 				i++;
@@ -166,7 +166,7 @@ struct CLION_Keyword {
 
 			case EQUALS:
 				if (seenEquals) {
-					RaiseCLIONError(213123, "Cannot have assignment within assignment", 0);
+					RaiseCLIONError(213123, "Cannot have assignment within assignment", tok.line);
 				}
 				seenEquals = true;
 				LHS = tmp;
@@ -185,7 +185,7 @@ struct CLION_Keyword {
 			case R_BRACKET:
 				// these are allowed on the RHS but not the LHS
 				if (!seenEquals) {
-					RaiseCLIONError(213323, "Literals are not constituents of a valid lvalue", 0);
+					RaiseCLIONError(213323, "Literals are not constituents of a valid lvalue", tok.line);
 				}
 				else {
 					tmp.push_back(tok);
@@ -194,7 +194,7 @@ struct CLION_Keyword {
 
 			case KEYWORD:
 				if (bareLHS && !seenEquals) {
-					RaiseCLIONError(213323, "Cannot use keyword to assign on LHS of expression", 0);
+					RaiseCLIONError(213323, "Cannot use keyword to assign on LHS of expression", tok.line);
 				}
 				else {
 					tmp.push_back(tok);
@@ -223,7 +223,7 @@ struct CLION_Keyword {
 			message += ", expected: ";
 			message += magic_enum::enum_name(desired);
 
-			RaiseCLIONError(253323, message, 0);
+			RaiseCLIONError(253323, message, RHS[0].line);
 			return false;
 		}
 		return true;
