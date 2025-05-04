@@ -30,8 +30,9 @@ struct Token {
 	TokenType type;
 	std::string value;
 	int line;
-	Token(TokenType type, std::string contents, int lineNumber)
-		: type(type), value(contents), line(lineNumber) {
+	int scope;
+	Token(TokenType type, std::string contents, int lineNumber, int ScopeNumber=0)
+		: type(type), value(contents), line(lineNumber), scope(ScopeNumber) {
 	}
 
 	bool operator==(const Token& other) const {
@@ -42,10 +43,17 @@ struct Token {
 		return !(*this == other);
 	}
 
+
+	friend std::ostream& operator<<(std::ostream& os, const Token& t) {
+		os << std::string(t);
+		return os;
+	}
+
 	operator std::string () const {
 		std::string str = "";
 		str += magic_enum::enum_name(type);
 		str += ": " + value + " on line: " + std::to_string(line);
+		str += " (scope: " + std::to_string(scope) + ")";
 
 		return str;
 	}
@@ -82,7 +90,8 @@ std::unordered_map<std::string, TokenType> LexerLookupTable = {
 	{"static", KEYWORD},
 
 	{"print", FUNCTION},
-	{"read", FUNCTION},
+	{"println", FUNCTION},
+	{"input", FUNCTION},
 	{"exit", FUNCTION},
 
 	{"int", TYPEID},

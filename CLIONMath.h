@@ -70,11 +70,11 @@ std::vector<Token> TokenInfixExprToRPN(std::vector<Token>& expression) {
 	// Step 1: format the string as a list
 	std::vector<Token> FormattedInput = {};
 
-	Token prev(RAW_TOKEN, "", 0);
+	Token prev(RAW_TOKEN, "", 0, 0);
 	
 	for (Token& t : expression) {
 		// only thing that needs to happen here is to convert -3 to 0-3
-		if (t == Token(M_OPERATOR, "-", 0)) {
+		if (t == Token(M_OPERATOR, "-", 0, 0)) {
 			if (prev.type != FLOAT_LITERAL && prev.type != INT_LITERAL) {
 				FormattedInput.emplace_back(INT_LITERAL, "0", 0);
 			}

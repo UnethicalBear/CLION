@@ -6,6 +6,14 @@
 
 #include "CLIONGrammar.h"
 
+enum ScopeType {
+	GLOBAL,
+	STATE,
+	ENTRYPOINT,
+	ACCEPT_REJECT,
+	SIGNAL
+};
+
 class AssemblyWriter {
 private:
 	std::string _bss;
@@ -13,6 +21,11 @@ private:
 	std::string _text;
 
 	int printcallcounter = 0;
+
+	bool foundentrypoint = false;
+	bool foundtransition = false;
+	int prevscope = 0;
+	ScopeType currentscope = GLOBAL;
 
 	std::unordered_map<std::string, CLION_Function> BuiltinFunctions = {
 		{"print", CLION_Function("print", {ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})},
@@ -108,7 +121,7 @@ private:
 		_data += "\t__cl__print_call_" + std::to_string(printcallcounter) + " db \"" + data + "\", 0\n";
 
 		if (addNewline)
-			_text += "\n\tpush " + data + "\n\tpush fmt_str_nl\n\tcall _printf\n\tadd esp,8\n";
+			_text += "\n\tpush __cl__print_call_" + std::to_string(printcallcounter) + "\n\tpush fmt_str_nl\n\tcall _printf\n\tadd esp,8\n";
 		else
 			_text += "\n\tpush __cl__print_call_" + std::to_string(printcallcounter) + "\n\tpush fmt_str\n\tcall _printf\n\tadd esp,8\n";
 		printcallcounter++;
@@ -150,6 +163,10 @@ section .text
 	}
 
 	void Write() {
+		if (!foundentrypoint) {
+			RaiseCLIONError(12314, "No entrypoint state declared, cannot compile.");
+		}
+
 		fwriter << _data << "\n";
 		fwriter << _bss << "\n";
 		fwriter << _text << "\n\n";
@@ -164,6 +181,21 @@ section .text
 		// print(... or global ...
 
 		Token t0 = statement[0];// cannot use & as we then erase the token
+
+
+		if (t0.scope != prevscope) {
+			if (!foundtransition && prevscope) {
+				std::cout << "SCOPE DIDN'T CONTAIN A TRANSITION!\n";
+			}
+			foundtransition = false;
+			//std::cout << "SCOPE CHANGE FROM " << prevscope << ", " << t0 << "\n";
+		}
+		prevscope = t0.scope;
+
+		if (t0 == Token(RAW_TOKEN, "@@exit@@", 0, 0)) {
+			// this token marks the end of the file.
+			return;
+		}
 
 		statement.erase(statement.begin());
 
@@ -190,12 +222,7 @@ section .text
 
 			auto ReplacedArgs = ReplaceRawTokens(statement, false);
 
-			if (ReplacedArgs.first == 1) {
-				// this print call can be evulatated at compile time.
-
-			}
-
-			if (!ReplacedArgs.first) {
+			if (!ReplacedArgs.first) {	// cannot compile or runtime evaulate this args list
 				RaiseCLIONError(213143, "Unidentified token in function call ", statement[0].line);
 				return;
 			}
@@ -203,26 +230,23 @@ section .text
 			// get the args supplied to this function and check them against the signature of the function
 			std::vector<std::vector<Token>> args = statement_func.Parse(ReplacedArgs.second);
 
-			if (t0.value == "print") {
-				auto& toPrint = args[0];
+			if (t0.value == "print" || t0.value== "println") {
+				std::vector<Token>& toPrint = args[0];
 
-				//std::cout << "we are printing a: " << magic_enum::enum_name(GetExpressionReturnType(toPrint)) << std::endl;
+				TokenType printType = GetExpressionReturnType(toPrint);
 
-				auto printType = GetExpressionReturnType(toPrint);
-
-				if (printType == STR_LITERAL) {
-					// now need to get order of operations
+				if (printType == STR_LITERAL) { // now need to get order of operations
 					if (ReplacedArgs.first) { // we can compile time evaulate this function
-						ConstPrintCall(StrCompileTimeEvaluate(toPrint).second, false);
+						ConstPrintCall(StrCompileTimeEvaluate(toPrint).second, (t0.value == "println"));
 					}
-
 				}
 				else if (printType == INT_LITERAL) {
 					if (ReplacedArgs.first) {
-						ConstPrintCall(std::to_string((int)CompileTimeEvaluate(toPrint).second), false);
+						ConstPrintCall(std::to_string((int)CompileTimeEvaluate(toPrint).second), (t0.value == "println"));
 					}
 				}
 			}
+		
 		}
 		else if (t0.type == KEYWORD) {
 
@@ -299,10 +323,40 @@ section .text
 			else if (t0.value == "const")
 				RaiseCLIONError(1234132412, "scopes are not supported yet. Try defining as global const.");
 #pragma endregion
-
+#pragma region KEYWORD - ENTRYPOINT
 			else if (t0.value == "entrypoint") {
-				std::cout << "FOUND ENTRYPOINT!" << std::endl;
+				if (foundentrypoint) {
+					RaiseCLIONError(213537567, "Multiple entrypoints defined", t0.line);
+					return;
+				}
+				foundentrypoint = true;
+
+				if (statement.size() > 1) {
+					std::string msg = "Unexpected token in scope declaration: ";
+					msg += statement[1];
+					RaiseCLIONError(535321, msg, statement[0].line);
+					return;
+				}
+				else if (statement[0].type != RAW_TOKEN) {
+					std::string msg = "Unexpected token in scope declaration: ";
+					msg += statement[1];
+					RaiseCLIONError(535321, msg, statement[0].line);
+					return;
+				}
+
+				_text += "_main:\n";
+				_text += "__cl__state_" + statement[0].value + ":\n";
+
+
 			}
+		}
+#pragma endregion
+		
+		else {
+			std::string errormsg = "Unexpected start of statement";
+			errormsg += t0;
+
+			RaiseCLIONError(21345435, errormsg, t0.line);
 		}
 	}
 };
