@@ -153,12 +153,6 @@ std::vector<Token> TokenInfixExprToRPN(std::vector<Token>& expression) {
 		RPNStack.pop();
 	}
 
-	//std::cout << "=====\n";
-	//for (auto& q : RPNQueue) {
-	//	std::cout << std::string(q) << "\n";
-	//}
-	//std::cout << "=====\n";
-
 	return RPNQueue;
 }
 
@@ -287,13 +281,6 @@ std::vector<std::string> MathStringToRPN(std::string input, bool allowLetters=fa
 13. While there are operators on the stack, pop them to the queue
 	*/
 
-	//std::cout << "OUTPUT: \n";
-	//for (auto& token : RPNQueue) {
-
-	//	std::cout << token << " ";
-	//}
-	//std::cout << "\n========\n";
-
 	return RPNQueue;
 }
 
@@ -384,6 +371,31 @@ float EvaluateRPNTokenString(std::vector<Token>& TokenisedInput) {
 		}
 		else if (top.value == "/") {
 			RPNStack.push(b / a);
+		}
+	}
+
+	return RPNStack.top();
+}
+
+std::string StrEvaluateRPNTokenString(std::vector<Token>& TokenisedInput) {
+	std::stack<std::string> RPNStack;
+
+	for (int i = 0; i < TokenisedInput.size(); i++) {
+		Token top = TokenisedInput[i];
+
+		if (top.type != M_OPERATOR) {
+			RPNStack.push(top.value);
+			continue;
+		}
+
+		std::string a = RPNStack.top(); RPNStack.pop();
+		std::string b = RPNStack.top(); RPNStack.pop();
+
+		if (top.value == "+") {
+			RPNStack.push(b + a);
+		}
+		else {
+			RaiseCLIONError(994672, "Cannot perform operation on 2 strings", top.line);
 		}
 	}
 
