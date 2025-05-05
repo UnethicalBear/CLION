@@ -135,6 +135,7 @@
     <ClInclude Include="CLIONCommon.h" />
     <ClInclude Include="CLIONMath.h" />
     <ClInclude Include="CLIONGrammar.h" />
+    <ClInclude Include="CLIONStrings.h" />
     <ClInclude Include="CLIONToken.h" />
     <ClInclude Include="CLIONWinNASM.h" />
   </ItemGroup>

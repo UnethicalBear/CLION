@@ -6,6 +6,7 @@
 #include <map>
 
 #include "AssemblyWriter.h"
+#include "CLIONStrings.h"
 
 #include "magic_enum/magic_enum.hpp"
 
@@ -173,10 +174,16 @@ static std::vector<std::vector<Token>> SeperateStatments(std::vector<Token>& Lex
 	return output;
 }
 
-static void AssembleAndRun() {
-	const char* cmd = "nasm -f win32 -o out/out.o out/out.asm && gcc -o out/out out/out.o && cd out && out.exe";
+static void AssembleAndRun(bool run, bool savetemps) {
+	const char* cmd;
 
-	std::cout << "=================================Output=================================" << std::endl;
+	if (run) {
+		cmd = "nasm -f win32 -o out/out.o out/out.asm && gcc -o out/out out/out.o && cd out && out.exe";
+		std::cout << "=================================Output=================================" << std::endl;
+	}
+	else
+		cmd = "nasm -f win32 -o out/out.o out/out.asm && gcc -o out/out out/out.o";
+
 	FILE* pipe = _popen(cmd, "r");
 	if (!pipe) {
 		std::cerr << "Failed to run command\n";
@@ -198,17 +205,97 @@ static void AssembleAndRun() {
 		}
 
 		std::cout << "==================================Done==================================" << std::endl;
+		system("cd ..");
 	}
 	else {
-		std::cout << "No output captured.\n";
+		//std::cout << "No output captured.\n";
+	}
+
+
+	if (!savetemps) {
+		std::remove("out/out.o");
+		std::remove("out/out.asm");
 	}
 }
 
+static char* GetCmdOption(char** begin, char** end, const std::string& option) {
+	char** itr = std::find(begin, end, option);
+	if (itr != end && ++itr != end){
+		return *itr;
+	}
+	return 0;
+}
+
+static bool CmdOptionExists(char** begin, char** end, const std::string& option){
+	return std::find(begin, end, option) != end;
+}
+
 int main(int argc, char**argv){
+	if (argc < 2) {
+		RaiseCLIONError(1, "Run clion --help for instructions.");
+	}
+
+	std::vector<std::string> args(argv + 1, argv + argc);
+	std::string infname;
+	std::string outfname;
+
+	CommandLineArguments cmd;
+	
+	for (auto i = args.begin(); i != args.end(); ++i) {
+		if (*i == "-h" || *i == "--help") {
+			std::cout << CLIONHelpMessage << std::endl;
+			return 0;
+		}
+		else if (*i == "-i" || *i == "--input") {
+			cmd.inputfile = *++i;
+		}
+		else if (*i == "-o" || *i == "--output") {
+			cmd.outputfile = *++i;
+		}
+		else if (*i == "-nr" || *i == "--norun") {
+			cmd.runexe = 0;
+		}
+		else if (*i == "-ts" || *i == "--tempsave") {
+			cmd.savetemps = 1;
+		}
+	}
+
+	if (!cmd.inputfile.size() || !cmd.outputfile.size()) {
+		RaiseCLIONError(1, "No file specified. run clion --help for instructions.");
+	}
+
+	std::cout << cmd << std::endl;
+
+	/*
+		--help / -h							output help / information
+
+		OR
+
+		--output / -o [output file]			set output file (excluding file extension)
+		
+		--input / -i [input file]			set input file (including file extension)
+
+		--standard / -std [standard			set CLION standard
+
+		--strict / -st						set strict compilation (warning treated as error)
+
+		--norun / -nr						don't run file after compilation
+
+		--tempsave / -ts					save temporary files
+
+		--verbose / -vs						verbose output (more information)
+
+		--shutup / -su						silence output (less information)
+
+		The last command line argument should be the source file to compile, e.g.
+
+		clion.exe -o app -s -ts -su app.cl
+	*/
+
 	AssemblyWriter AssemblyHandler;
 	AssemblyHandler.Begin("out/out.asm");
 
-	std::ifstream InputFile(argv[1]);
+	std::ifstream InputFile(cmd.inputfile);
 
 	char prev = ' ';
 	char current;
@@ -276,8 +363,5 @@ int main(int argc, char**argv){
 	}
 
 	AssemblyHandler.Write();
-	AssembleAndRun();
-	
-	//std::remove("out.o");
-	//std::remove("out.asm");
+	AssembleAndRun(cmd.runexe, cmd.savetemps);
 }

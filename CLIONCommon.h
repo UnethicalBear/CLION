@@ -7,6 +7,28 @@
 #include <string>
 #include <stdexcept>
 
+struct CommandLineArguments {
+	std::string inputfile;
+	std::string outputfile;
+
+	bool runexe = true;
+	bool savetemps = false;
+
+	friend std::ostream& operator<<(std::ostream& os, const CommandLineArguments& c) {
+		os << std::string(c);
+		return os;
+	}
+
+	operator std::string() const {
+		std::string str = "";
+		str += "In: " + inputfile + " Out: " + outputfile + " TS? ";
+		str += savetemps ? "Y" : "N";
+		str += " RUN? ";
+		str += (runexe ? "Y" : "N");
+		return str;
+	}
+};
+
 
 void RaiseCLIONError(int code, std::string& message, int line=0) {
 	if (line)
