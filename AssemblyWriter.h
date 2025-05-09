@@ -3,6 +3,8 @@
 #include <iostream>
 #include <fstream>
 #include <unordered_map>
+#include <algorithm>
+
 
 #include "CLIONGrammar.h"
 
@@ -35,6 +37,8 @@ private:
 
 	ScopeType currentscope = GLOBAL;
 
+	std::vector<float> FloatConstsEncountered = {};
+
 	std::unordered_map<std::string, CLION_Function> BuiltinFunctions = {
 		{"print", CLION_Function("print", {ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})},
 
@@ -62,10 +66,9 @@ private:
 		for (auto& t : input) {
 			if (t.type == RAW_TOKEN) {
 				auto replacement = MapSafeGet(GlobalConstants, t.value, Token(RAW_TOKEN, "", 0));
-				//std::cout << "search for: " << t.value << ", got: " << std::string(replacement) << std::endl;
+				
 				if (replacement.type == RAW_TOKEN) {
 					if (AssertCompileTime) {
-						//std::cout << "CANNOT compile time evaulate\n";
 						// no constant has this key so cannot compile-time execute
 						return { false, {} };
 					}
@@ -91,7 +94,6 @@ private:
 					}
 				}
 				else {
-					//std::cout << "Replaced: " << std::string(t) << " with " << std::string(replacement) << std::endl;
 					out.push_back(replacement);
 				}
 			}
@@ -154,6 +156,9 @@ private:
 		if (type == INT_LITERAL) {
 			_text += "\n\tpush __cl__intvar__" + target + "\n\tpush fmt_int\n\tcall _scanf\n\tadd esp, 8\n";
 		}
+		else if (type == FLOAT_LITERAL) {
+			_text += "\n\tpush __cl__floatvar__" + target + "\n\tpush fmt_float_in\n\tcall _scanf\n\tadd esp, 8\n";
+		}
 		else {
 			_bss += "\t__cl__read_call_" + std::to_string(inputcallcounter) + " resb 1024";
 		}
@@ -172,7 +177,7 @@ private:
 
 	void AddState(std::string StateName, bool isEntry) {
 		if (!endedmain) {
-			_text += "\n\tjmp {CMAIN}\n";
+			_text += "\n\n\tjmp {CMAIN}\n";
 			endedmain = true;
 		}
 		_text += "\n\n__cl__state_" + StateName + ":\n";
@@ -182,15 +187,11 @@ private:
 		}
 	}
 
-	// string returned is the name of the location where the variable now is.
-	std::string RuntimeEvaluateExpression(TokenType &exprReturnType, bool CreateVariable, std::vector<Token> &expr) {
+	// the name of the location of the result is the string returned. Override location = $ will create a new variable. blank will use the default regiser
+	std::string RuntimeEvaluateExpression(TokenType &exprReturnType, std::vector<Token> &expr, std::string ovverideLocation="") {
 		
 		auto RPN = TokenInfixExprToRPN(expr);
 
-		for (auto& x : RPN) {
-			std::cout << x << "\n";
-		}
-		
 		if (exprReturnType == INT_LITERAL) {			// integer maths
 			std::stack<Token> RPNStack;
 
@@ -205,8 +206,6 @@ private:
 					if (top.type == RAW_TOKEN) { a = ("dword [" + GetVariableASMName(top) + "]"); }
 					else { a = top.value; }
 
-
-					//RPNStack.push(top);
 					_text += "\n\tpush " + a;
 					continue;
 				}
@@ -224,14 +223,81 @@ private:
 						_text += "imul eax, ebx\n\tpush eax";
 					}
 					else {
-						std::cout << "wtf? " << top << "\n";
 						_text += "cdq\n\tidiv ebx\n\tpush eax";
 					}
 				}
 			}
 			_text += "\n";
 		}
-		if (CreateVariable) {
+		
+		else if (exprReturnType == FLOAT_LITERAL) {
+			// float: fld [value] (create value as constant)
+			// int: fild [value] (create value as constant)
+
+			// operator: fmul, fadd...
+
+			_bss += "";
+
+			for (Token& tok : RPN) {
+				if (tok.type == FLOAT_LITERAL) {
+					float f = std::stof(tok.value);
+					if (f == 1.0f) {
+						_text += "\n\tfld1";
+						continue;
+					}
+					else if (f == 0) {
+						_text += "\n\tfldz";
+						continue;
+					}
+
+
+					std::string floatval = tok.value;	// create a copy as to not modify the actual token
+					ReplaceAllOccurances(floatval, ".", "_");
+
+					if (std::find(FloatConstsEncountered.begin(), FloatConstsEncountered.end(), f) == FloatConstsEncountered.end()) {
+						// haven't made a float const for this yet.
+						_data += "\n\t__cl__float__" + floatval + " dq " + tok.value + "\n";
+
+						FloatConstsEncountered.push_back(f);
+					}
+					_text += "\n\tfld qword [__cl__float__" + floatval + "]";
+				}
+
+				else if (tok.type == RAW_TOKEN) {
+					_text += "\n\tfld qword [" + GetVariableASMName(tok) + "]";
+				}
+
+				else if (tok.type == M_OPERATOR) {
+					if (tok.value == "/") {
+						_text += "\n\tfdiv";
+					} else if (tok.value == "*") {
+						_text += "\n\tfmul";
+					}
+					else if (tok.value == "+") {
+						_text += "\n\tfadd";
+					}
+					else if (tok.value == "-") {
+						_text += "\n\tfsub";
+					}
+				}
+			}
+		}
+		
+		if (exprReturnType == FLOAT_LITERAL){  // move result out of float registers and into eax.
+			std::string var = "";
+			if (ovverideLocation != "$" and ovverideLocation.size()) {
+				var = ovverideLocation;
+			} else  {
+				var = "__cl__frtm__" + std::to_string(runtimeexprcounter);
+				runtimeexprcounter++;
+			}
+			
+			_bss += "\n\t" + var + " resq 1";
+			_text += "\n\tfstp qword [" + var + "]\n";
+			
+			return var;
+		}
+		else if (ovverideLocation == "$") {
 			std::string var = "__cl__rtm__" + std::to_string(runtimeexprcounter);
 			_bss += "\n\t" + var  + " resb 4";
 			_text += "\n\tmov [" + var + "], eax\n";
@@ -266,10 +332,14 @@ extern _scanf
 
 		_data = R"(
 section .data
-    fmt_str 	db "%s", 0		; print a string 
-    fmt_str_nl 	db "%s", 10, 0	; print a string with a newline
-    fmt_int    	db "%d", 0		; print an integer
-    fmt_int_nl 	db "%d", 10, 0	; print an integer with a newline
+    fmt_str 		db "%s", 0		; print a string 
+    fmt_str_nl 		db "%s", 10, 0	; print a string with a newline
+    fmt_int    		db "%d", 0		; print an integer
+    fmt_int_nl 		db "%d", 10, 0	; print an integer with a newline
+	fmt_float		db "%f", 0
+	fmt_float_nl	db "%f", 10, 0
+	fmt_float_in	db "%lf", 0
+	
 )";
 		_text = R"(
 section .text
@@ -292,7 +362,6 @@ section .bss
 			RaiseCLIONError(12314, "No entrypoint state declared, cannot compile.");
 		}
 
-		std::cout << "CMAIN: " << entrypointName << "\n";
 		replace_with(_text, "{CMAIN}", entrypointName);
 
 		fwriter << _data << "\n";
@@ -392,11 +461,27 @@ __ret__:
 					}
 					else {
 						ReplacedArgs.second.pop_back();
-						std::string location = RuntimeEvaluateExpression(printType, false, RTReplacedArgs.second);
+						std::string location = RuntimeEvaluateExpression(printType, RTReplacedArgs.second);
 
 						_text += "\n\tpush fmt_int";	// no need to push eax because the result will be in eax
 						if (t0.value == "println") _text += "_nl";	// add a newline if needed
 						_text += "\n\tcall _printf\n\tadd esp, 8"; // call and align stack pointer
+					}
+				}
+				else if (printType == FLOAT_LITERAL) {
+					if (ReplacedArgs.first == 1) { // can compile-time evaulate this function
+						ConstPrintCall(std::to_string(CompileTimeEvaluate(toPrint).second), (t0.value == "println"));
+					}
+					else {
+						ReplacedArgs.second.pop_back();
+						std::string location = RuntimeEvaluateExpression(printType, RTReplacedArgs.second);
+
+						_text += "\n\tfld qword [" + location + "]";
+						_text += "\n\tsub esp, 8\n\tfstp qword [esp]";
+						_text += "\n\tpush fmt_float";	// no need to push eax because the result will be in eax
+						if (t0.value == "println") _text += "_nl";	// add a newline if needed
+						
+						_text += "\n\tcall _printf\n\tadd esp, 12"; // call and align stack pointer
 					}
 				}
 			}
@@ -513,7 +598,9 @@ __ret__:
 
 						else if (assignmentType == STR_LITERAL)
 							_bss += "\n\t__cl__strvar__" + args.first[0].value + "dq 0\n";		// strings are dynamic so we use pointes
-						
+
+						else if (assignmentType == FLOAT_LITERAL)
+							_bss += "\n\t__cl__floatvar__" + args.first[0].value + " resq 1\n";
 						
 						GlobalVariables.insert({ args.first[0].value, assignmentType });
 						return;
@@ -527,13 +614,23 @@ __ret__:
 						if (replacedArgs.first == 1) { // can compile time evaluate this default value
 							if (assignmentType == INT_LITERAL)
 								_data += "\n\t__cl__intvar__" + args.first[0].value + " dd " + std::to_string((int)CompileTimeEvaluate(replacedArgs.second).second) + "\n";
+						
+							else if (assignmentType == FLOAT_LITERAL)
+								_data += "\n\t__cl__floatvar__" + args.first[0].value + " dq " + std::to_string(CompileTimeEvaluate(replacedArgs.second).second) + "\n";
+						
 						}
 						else if (replacedArgs.first == 2) { // will have to do this at runtime
-							RuntimeEvaluateExpression(assignmentType, false, replacedArgs.second);
 
 							if (assignmentType == INT_LITERAL){
-								_bss += "\n\t__cl__intvar__" + args.first[0].value + ": times 1 dd ?\n";// " resb 4\n";
-								_text += "\n\tmov [__cl__intvar__" + args.first[0].value + "], eax\n";
+								std::string _loc = "__cl__intvar__" + args.first[0].value;
+								std::string location = RuntimeEvaluateExpression(assignmentType, replacedArgs.second, _loc);
+
+								_bss += "\n\t " + _loc + ": times 1 dd ?\n";
+								_text += "\n\tmov [" + _loc + "], " + location + "\n";
+							}
+							else if (assignmentType == FLOAT_LITERAL){
+								std::string _loc = "__cl__floatvar__" + args.first[0].value;
+								std::string location = RuntimeEvaluateExpression(assignmentType, replacedArgs.second, _loc);
 							}
 
 						}
