@@ -215,7 +215,7 @@ struct CLION_Keyword {
 	}
 	
 	// This function is called after the raw tokens have been stripped from the RHS, ready for type assertion
-	bool ParseAssignmentStage2(std::vector<Token>&RHS, TokenType desired, bool RequireCompileTime = true) {
+	bool ParseAssignmentStage2(std::vector<Token>&RHS, TokenType desired) {
 
 		auto returntype = GetExpressionReturnType(RHS);
 

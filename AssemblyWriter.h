@@ -6,6 +6,9 @@
 
 #include "CLIONGrammar.h"
 
+#define replace_with(string,oldtext,newtext) string.replace(string.find(oldtext), sizeof(oldtext), newtext)
+
+
 enum ScopeType {
 	GLOBAL,
 	STATE,
@@ -25,8 +28,11 @@ private:
 	int runtimeexprcounter = 0;
 
 	bool foundentrypoint = false;
+	std::string entrypointName;
 	bool foundtransition = false;
+	bool endedmain = false;
 	int prevscope = 0;
+
 	ScopeType currentscope = GLOBAL;
 
 	std::unordered_map<std::string, CLION_Function> BuiltinFunctions = {
@@ -67,7 +73,6 @@ private:
 						UsedNonCT = true;
 
 						if (KeepVarRTs) {
-							std::cout << "keeping: " << t << " as it is.\n";
 							out.push_back(t);
 							continue;
 						}
@@ -81,7 +86,6 @@ private:
 							std::cout << "COULDNT REPLACE: " << t << "\n";
 							exit(1);
 						}
-						//std::cout << "COULDNT REPLACE: " << t << std::endl;
 						//auto replacement = MapSafeGet(GlobalVariables, t.value, Token(RAW_TOKEN, "", 0));
 						// repeat for variables as this is not compile time
 					}
@@ -129,7 +133,9 @@ private:
 			else if (value.type == INT_LITERAL) {
 				_data += "\t__cl__const_" + ConstName + " dd " + value.value + ", 0\n";
 			}
-
+			else if (value.type == FLOAT_LITERAL) {
+				_data += "\t__cl__const_" + ConstName + " dq " + value.value + "\n";
+			}
 			GlobalConstants.insert({ ConstName, value });
 		}
 	}
@@ -164,10 +170,26 @@ private:
 		}
 	}
 
+	void AddState(std::string StateName, bool isEntry) {
+		if (!endedmain) {
+			_text += "\n\tjmp {CMAIN}\n";
+			endedmain = true;
+		}
+		_text += "\n\n__cl__state_" + StateName + ":\n";
+
+		if (isEntry) {
+			entrypointName = "__cl__state_" + StateName;
+		}
+	}
+
 	// string returned is the name of the location where the variable now is.
 	std::string RuntimeEvaluateExpression(TokenType &exprReturnType, bool CreateVariable, std::vector<Token> &expr) {
 		
 		auto RPN = TokenInfixExprToRPN(expr);
+
+		for (auto& x : RPN) {
+			std::cout << x << "\n";
+		}
 		
 		if (exprReturnType == INT_LITERAL) {			// integer maths
 			std::stack<Token> RPNStack;
@@ -206,33 +228,6 @@ private:
 						_text += "cdq\n\tidiv ebx\n\tpush eax";
 					}
 				}
-
-				//Token _a = RPNStack.top(); RPNStack.pop();
-				//Token _b = RPNStack.top(); RPNStack.pop();
-
-				//std::string a = "";
-				//std::string b = "";
-
-				//if (_a.value[0] == '$') { a = _a.value.substr(1); }		// e.g. $eax is the accumulator, so these 
-				//if (_b.value == "$eax") { b = _b.value.substr(1); }		// must come from previous operations
-
-				//if (_a.type == RAW_TOKEN) { a = ("["+GetVariableASMName(_a)+"]"); } else { a = _a.value; }
-				//if (_b.type == RAW_TOKEN) { b = ("["+GetVariableASMName(_b)+"]"); } else { b = _b.value; }
-
-				//std::cout << "a: " << a << " b: " << b << "\n";
-
-				//if (top.value == "+") {
-				//	_text += "\tadd eax, " + b + "\n\tadd eax, " + a + "\n";
-				//}
-				//else if (top.value == "*") {
-				//	_text += "\tadd eax, " + b + "\n\tadd eax, " + a + "\n";
-				//}
-				//else if (top.value == "-") {
-				//	_text += "\tadd eax, " + b + "\n\sub eax, " + a + "\n";
-				//}
-				/*else if (top.value == "/") {
-				}*/
-				//RPNStack.push(Token(RAW_TOKEN, "$eax", 0));
 			}
 			_text += "\n";
 		}
@@ -279,17 +274,26 @@ section .data
 		_text = R"(
 section .text
 
+_main:
 )";
 
 		_bss = R"(
 section .bss
 )";
+
+		std::string s =  "abc{abc}";
+
+		replace_with(s, "{abc}", "def");
+
 	}
 
 	void Write() {
 		if (!foundentrypoint) {
 			RaiseCLIONError(12314, "No entrypoint state declared, cannot compile.");
 		}
+
+		std::cout << "CMAIN: " << entrypointName << "\n";
+		replace_with(_text, "{CMAIN}", entrypointName);
 
 		fwriter << _data << "\n";
 		fwriter << _bss << "\n";
@@ -347,9 +351,9 @@ __ret__:
 			// get rid of the brackets now as they do nothing functional
 			statement.erase(statement.begin());
 			statement.pop_back();
-			
-			//std::cout << "evaluating function: " << t0.value << std::endl;
 
+			// Replace raw tokens with variables (for type checking), and also leave variables in for assembly purposes
+			// Yes this looks strange, but it's important to have both types available.
 			std::pair<int, std::vector<Token>> ReplacedArgs = ReplaceRawTokens(statement, false);
 			std::pair<int, std::vector<Token>> RTReplacedArgs = ReplaceRawTokens(statement, false, true);
 
@@ -405,10 +409,7 @@ __ret__:
 					RaiseCLIONError(21456543, errormsg, args[0][1].line);
 				}
 
-				std::cout << "reading into: " << args[0][0] << "\n";
-
 				// now time to get the global variable's type
-
 				TokenType assignmenttype = MapSafeGet(GlobalVariables, args[0][0].value, RAW_TOKEN);
 
 				if (assignmenttype == RAW_TOKEN) {
@@ -496,7 +497,7 @@ __ret__:
 				else if (statement[0].type == TYPEID) {
 					TokenType assignmentType = TypeIDtoLiteral[statement[0].value]; // grab the supplied type as a tok type
 
-					std::cout << "creating glboal variable of type: " << statement[0].value << "\n";
+					//std::cout << "creating glboal variable of type: " << statement[0].value << "\n";
 
 														// we start with int x = 10
 					statement.erase(statement.begin()); // now only have x = 10 (bare LHS)
@@ -504,7 +505,8 @@ __ret__:
 					auto& sig = BuiltinKeywords["global"]; // expected signature of the global keyword
 
 					auto args = sig.ParseAssignmentStage1(statement, assignmentType, true);
-
+					
+					// empty variable definiton means just reserve for now.
 					if (args.second.empty()) {
 						if (assignmentType == INT_LITERAL)
 							_bss += "\n\t__cl__intvar__" + args.first[0].value + ": times 1 dd ?\n";// " resb 4\n";
@@ -517,7 +519,26 @@ __ret__:
 						return;
 					}
 					else {
-						std::cout << "cannot currently create variable with default value.\n";
+						// we are creating a variable with a default value. First order of 
+						// business is to see if we can do this at compile time 
+
+						auto replacedArgs = ReplaceRawTokens(args.second, false, true); // remove the constants and anything else we can
+
+						if (replacedArgs.first == 1) { // can compile time evaluate this default value
+							if (assignmentType == INT_LITERAL)
+								_data += "\n\t__cl__intvar__" + args.first[0].value + " dd " + std::to_string((int)CompileTimeEvaluate(replacedArgs.second).second) + "\n";
+						}
+						else if (replacedArgs.first == 2) { // will have to do this at runtime
+							RuntimeEvaluateExpression(assignmentType, false, replacedArgs.second);
+
+							if (assignmentType == INT_LITERAL){
+								_bss += "\n\t__cl__intvar__" + args.first[0].value + ": times 1 dd ?\n";// " resb 4\n";
+								_text += "\n\tmov [__cl__intvar__" + args.first[0].value + "], eax\n";
+							}
+
+						}
+
+						GlobalVariables.insert({ args.first[0].value, assignmentType });
 					}
 				}
 			}
@@ -547,10 +568,8 @@ __ret__:
 					return;
 				}
 
-				_text += "_main:\n";
-				_text += "__cl__state_" + statement[0].value + ":\n";
-
-
+				AddState(statement[0].value, 1);
+				//_text += "__cl__state_" + statement[0].value + ":\n";
 			}
 		}
 #pragma endregion

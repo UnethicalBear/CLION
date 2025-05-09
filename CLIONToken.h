@@ -52,8 +52,8 @@ struct Token {
 	operator std::string () const {
 		std::string str = "";
 		str += magic_enum::enum_name(type);
-		str += ": " + value + " on line: " + std::to_string(line);
-		str += " (scope: " + std::to_string(scope) + ")";
+		str += ": " + value + " on line " + std::to_string(line);
+		//str += " (scope: " + std::to_string(scope) + ")";
 
 		return str;
 	}
