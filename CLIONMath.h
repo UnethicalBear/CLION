@@ -75,7 +75,7 @@ std::vector<Token> TokenInfixExprToRPN(std::vector<Token>& expression) {
 	for (Token& t : expression) {
 		// only thing that needs to happen here is to convert -3 to 0-3
 		if (t == Token(M_OPERATOR, "-", 0, 0)) {
-			if (prev.type != FLOAT_LITERAL && prev.type != INT_LITERAL) {
+			if (prev.type != FLOAT_LITERAL && prev.type != INT_LITERAL && prev.type != RAW_TOKEN) {
 				FormattedInput.emplace_back(INT_LITERAL, "0", 0);
 			}
 		}

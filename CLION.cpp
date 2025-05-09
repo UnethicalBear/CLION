@@ -119,8 +119,6 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 
 					IsGlobalScope = false;
 					ScopeCounter++;
-
-					//std::cout << "scope " << ScopeCounter << " created " << "on line: " << i+1 << "\n";
 				}
 
 				else if (c == '}') {
@@ -132,8 +130,6 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
 					std::string tmp = std::string(1, c);
 					CreateToken(tmp, output, IsGlobalScope, ScopeCounter, i + 1);
-
-					//std::cout << "scope " << ScopeCounter << " ended " << "on line: " << i + 1 << "\n";
 				}
 
 				else if (c == '(' || c == ')' || c == ';' || c == '+' || c == '-' || c == '/' || c == '*' || c==',') {
@@ -184,34 +180,35 @@ static void AssembleAndRun(bool run, bool savetemps) {
 	else
 		cmd = "nasm -f win32 -o out/out.o out/out.asm && gcc -o out/out out/out.o";
 
-	FILE* pipe = _popen(cmd, "r");
-	if (!pipe) {
-		std::cerr << "Failed to run command\n";
-		return;
-	}
+	//system("cls");
+	system(cmd);
 
-	std::string output;
-	char buffer[128];
-	while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
-		output += buffer;
-	}
+	//FILE* pipe = _popen(cmd, "r");
+	//if (!pipe) {
+	//	std::cerr << "Failed to run command\n";
+	//	return;
+	//}
 
-	_pclose(pipe);
+	//std::string output;
+	//char buffer[128];
+	//while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+	//	output += buffer;
+	//}
 
-	if (!output.empty()) {
-		std::cout << output;
-		if (output.back() != '\n') {
-			std::cout << "\n"; // for prettiness, ensure we only add \n if needed.
-		}
+	//_pclose(pipe);
 
-		std::cout << "==================================Done==================================" << std::endl;
-		system("cd ..");
-	}
-	else {
+	//if (!output.empty()) {
+	//	std::cout << output;
+	//	if (output.back() != '\n') {
+	//		std::cout << "\n"; // for prettiness, ensure we only add \n if needed.
+	//	}
+
+	//	std::cout << "==================================Done==================================" << std::endl;
+	//	system("cd ..");
+	//}
+	//else {
 		//std::cout << "No output captured.\n";
-	}
-
-
+	//}
 	if (!savetemps) {
 		std::remove("out/out.o");
 		std::remove("out/out.asm");

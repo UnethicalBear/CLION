@@ -22,6 +22,7 @@ private:
 
 	int printcallcounter = 0;
 	int inputcallcounter = 0;
+	int runtimeexprcounter = 0;
 
 	bool foundentrypoint = false;
 	bool foundtransition = false;
@@ -66,14 +67,15 @@ private:
 						UsedNonCT = true;
 
 						if (KeepVarRTs) {
+							std::cout << "keeping: " << t << " as it is.\n";
 							out.push_back(t);
 							continue;
 						}
 
 						auto RTReplacement = MapSafeGet(GlobalVariables, t.value, RAW_TOKEN);
 						if (RTReplacement != RAW_TOKEN) {
-							t.type = RTReplacement;
 							out.push_back(t);
+							out.back().type = RTReplacement;
 						}
 						else {
 							std::cout << "COULDNT REPLACE: " << t << "\n";
@@ -143,10 +145,106 @@ private:
 	}
 
 	void InputCall(std::string target, TokenType type) {
-		_bss += "\t__cl__read_call_" + std::to_string(inputcallcounter) + " resb 1024";
-
 		if (type == INT_LITERAL) {
-			_text += "\n\tpush __cl__read_call_" + std::to_string(inputcallcounter) + "\n\tpush fmt_int\n\tcall _scanf\n\tadd esp, 8";
+			_text += "\n\tpush __cl__intvar__" + target + "\n\tpush fmt_int\n\tcall _scanf\n\tadd esp, 8\n";
+		}
+		else {
+			_bss += "\t__cl__read_call_" + std::to_string(inputcallcounter) + " resb 1024";
+		}
+	}
+
+	std::string GetVariableASMName(Token var) const {
+		TokenType t = MapSafeGet(GlobalVariables, var.value, RAW_TOKEN);
+
+		if (t == INT_LITERAL) {
+			return "__cl__intvar__" + var.value;
+		}
+		else if (t == FLOAT_LITERAL) {
+			return "__cl__floatvar__" + var.value;
+		}
+	}
+
+	// string returned is the name of the location where the variable now is.
+	std::string RuntimeEvaluateExpression(TokenType &exprReturnType, bool CreateVariable, std::vector<Token> &expr) {
+		
+		auto RPN = TokenInfixExprToRPN(expr);
+		
+		if (exprReturnType == INT_LITERAL) {			// integer maths
+			std::stack<Token> RPNStack;
+
+			for (int i = 0; i < RPN.size(); i++) {
+				Token top = RPN[i];
+
+				if (top.type != M_OPERATOR) {
+					std::string a = "";
+
+					if (top.value[0] == '$') { a = top.value.substr(1); }		// e.g. $eax is the accumulator, so these 
+
+					if (top.type == RAW_TOKEN) { a = ("dword [" + GetVariableASMName(top) + "]"); }
+					else { a = top.value; }
+
+
+					//RPNStack.push(top);
+					_text += "\n\tpush " + a;
+					continue;
+				}
+				else {
+					// ebx is lhs, eax is rhs (its a stack remember!)
+					_text += "\n\tpop ebx\n\tpop eax\n\t";
+
+					if (top.value == "+") {
+						_text += "add eax, ebx\n\tpush eax";
+					}
+					else if (top.value == "-") {
+						_text += "sub eax, ebx\n\tpush eax";
+					}
+					else if (top.value == "*") {
+						_text += "imul eax, ebx\n\tpush eax";
+					}
+					else {
+						std::cout << "wtf? " << top << "\n";
+						_text += "cdq\n\tidiv ebx\n\tpush eax";
+					}
+				}
+
+				//Token _a = RPNStack.top(); RPNStack.pop();
+				//Token _b = RPNStack.top(); RPNStack.pop();
+
+				//std::string a = "";
+				//std::string b = "";
+
+				//if (_a.value[0] == '$') { a = _a.value.substr(1); }		// e.g. $eax is the accumulator, so these 
+				//if (_b.value == "$eax") { b = _b.value.substr(1); }		// must come from previous operations
+
+				//if (_a.type == RAW_TOKEN) { a = ("["+GetVariableASMName(_a)+"]"); } else { a = _a.value; }
+				//if (_b.type == RAW_TOKEN) { b = ("["+GetVariableASMName(_b)+"]"); } else { b = _b.value; }
+
+				//std::cout << "a: " << a << " b: " << b << "\n";
+
+				//if (top.value == "+") {
+				//	_text += "\tadd eax, " + b + "\n\tadd eax, " + a + "\n";
+				//}
+				//else if (top.value == "*") {
+				//	_text += "\tadd eax, " + b + "\n\tadd eax, " + a + "\n";
+				//}
+				//else if (top.value == "-") {
+				//	_text += "\tadd eax, " + b + "\n\sub eax, " + a + "\n";
+				//}
+				/*else if (top.value == "/") {
+				}*/
+				//RPNStack.push(Token(RAW_TOKEN, "$eax", 0));
+			}
+			_text += "\n";
+		}
+		if (CreateVariable) {
+			std::string var = "__cl__rtm__" + std::to_string(runtimeexprcounter);
+			_bss += "\n\t" + var  + " resb 4";
+			_text += "\n\tmov [" + var + "], eax\n";
+			runtimeexprcounter++;
+			return var;
+		}
+		else {
+			return "eax";
 		}
 	}
 
@@ -221,7 +319,6 @@ __ret__:
 				std::cout << "ERROR: SCOPE DIDN'T CONTAIN A TRANSITION!\n";
 			}
 			foundtransition = false;
-			//std::cout << "SCOPE CHANGE FROM " << prevscope << ", " << t0 << "\n";
 		}
 		prevscope = t0.scope;
 
@@ -253,16 +350,8 @@ __ret__:
 			
 			//std::cout << "evaluating function: " << t0.value << std::endl;
 
-			std::pair<int, std::vector<Token>> ReplacedArgs;
-
-			// These are functions which need raw tokens to be read into
-			if (t0.value == "readinto") {
-				std::cout << "KEEPING RTS for " << t0.value << "\n";
-				ReplacedArgs = ReplaceRawTokens(statement, false, true);
-			}
-			else {
-				ReplacedArgs = ReplaceRawTokens(statement, false);
-			}
+			std::pair<int, std::vector<Token>> ReplacedArgs = ReplaceRawTokens(statement, false);
+			std::pair<int, std::vector<Token>> RTReplacedArgs = ReplaceRawTokens(statement, false, true);
 
 			// first argument is the success of the replacement process
 			if (!ReplacedArgs.first) {	// cannot compile or runtime evaulate this args list => error
@@ -271,20 +360,22 @@ __ret__:
 			}
 
 			// get the args supplied to this function and check them against the signature of the function
-			std::cout << "check 1\n";
-
-			std::vector<std::vector<Token>> args = statement_func.Parse(ReplacedArgs.second);
-
-
+			std::vector<std::vector<Token>> args;
+			
+			// These are functions which need raw tokens to be read into
+			if (t0.value == "readinto") {
+				args = statement_func.Parse(RTReplacedArgs.second);
+			}
+			// These are functions which need raw tokens to be removed prior to parsing
+			else {
+				args = statement_func.Parse(ReplacedArgs.second);
+			}
+			
 			// now evaluate the function call
 			if (t0.value == "print" || t0.value== "println") {
 				std::vector<Token>& toPrint = args[0];
 
 				TokenType printType = GetExpressionReturnType(toPrint);
-
-				std::cout << "check 2\n";
-
-				std::cout << "printing: " << magic_enum::enum_name(printType) << "\n";
 
 				if (printType == STR_LITERAL) { // now need to get order of operations
 					if (ReplacedArgs.first == 1) { // we can compile time evaulate this function
@@ -296,10 +387,12 @@ __ret__:
 						ConstPrintCall(std::to_string((int)CompileTimeEvaluate(toPrint).second), (t0.value == "println"));
 					}
 					else {
-						std::cout << "int literal runtime call!\n";
+						ReplacedArgs.second.pop_back();
+						std::string location = RuntimeEvaluateExpression(printType, false, RTReplacedArgs.second);
 
-
-
+						_text += "\n\tpush fmt_int";	// no need to push eax because the result will be in eax
+						if (t0.value == "println") _text += "_nl";	// add a newline if needed
+						_text += "\n\tcall _printf\n\tadd esp, 8"; // call and align stack pointer
 					}
 				}
 			}
@@ -414,7 +507,7 @@ __ret__:
 
 					if (args.second.empty()) {
 						if (assignmentType == INT_LITERAL)
-							_bss += "\n\t__cl__intvar__" + args.first[0].value + " resb 4\n";
+							_bss += "\n\t__cl__intvar__" + args.first[0].value + ": times 1 dd ?\n";// " resb 4\n";
 
 						else if (assignmentType == STR_LITERAL)
 							_bss += "\n\t__cl__strvar__" + args.first[0].value + "dq 0\n";		// strings are dynamic so we use pointes
