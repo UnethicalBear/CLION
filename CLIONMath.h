@@ -309,7 +309,10 @@ static TokenType EvaluateExprString(std::vector<std::string> TokenisedInput) {
 
 // This function gets the type of an infix expression
 inline TokenType GetExpressionReturnType(std::vector<Token> &expression) {
-	return EvaluateExprString(MathStringToRPN(ConvertTokensToMathString(expression)));
+	if (expression.size() == 1) { return expression[0].type; }
+	else {
+		return EvaluateExprString(MathStringToRPN(ConvertTokensToMathString(expression)));
+	}
 }
 
 // This function evaulates a std::string vector RPN equation

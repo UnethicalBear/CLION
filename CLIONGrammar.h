@@ -202,8 +202,10 @@ struct CLION_Keyword {
 				}
 			}
 		}
-
-		RHS = tmp;
+		if (seenEquals)
+			RHS = tmp;
+		else
+			LHS = tmp;
 
 		//if (LHS.size() != 1 && bareLHS) {
 		//	RaiseCLIONError(213323, "Cannot use keyword to assign on LHS of expression", 0);

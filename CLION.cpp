@@ -136,7 +136,7 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					//std::cout << "scope " << ScopeCounter << " ended " << "on line: " << i + 1 << "\n";
 				}
 
-				else if (c == '(' || c == ')' || c == ';' || c == '+' || c == '-' || c == '/' || c == '*') {
+				else if (c == '(' || c == ')' || c == ';' || c == '+' || c == '-' || c == '/' || c == '*' || c==',') {
 					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i+1);
 					std::string tmp = std::string(1, c);
 					CreateToken(tmp, output, IsGlobalScope, ScopeCounter, i+1);
@@ -216,18 +216,6 @@ static void AssembleAndRun(bool run, bool savetemps) {
 		std::remove("out/out.o");
 		std::remove("out/out.asm");
 	}
-}
-
-static char* GetCmdOption(char** begin, char** end, const std::string& option) {
-	char** itr = std::find(begin, end, option);
-	if (itr != end && ++itr != end){
-		return *itr;
-	}
-	return 0;
-}
-
-static bool CmdOptionExists(char** begin, char** end, const std::string& option){
-	return std::find(begin, end, option) != end;
 }
 
 int main(int argc, char**argv){

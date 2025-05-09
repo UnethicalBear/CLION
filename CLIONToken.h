@@ -91,7 +91,7 @@ std::unordered_map<std::string, TokenType> LexerLookupTable = {
 
 	{"print", FUNCTION},
 	{"println", FUNCTION},
-	{"input", FUNCTION},
+	{"readinto", FUNCTION},
 	{"exit", FUNCTION},
 
 	{"int", TYPEID},

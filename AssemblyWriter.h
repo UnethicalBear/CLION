@@ -21,6 +21,7 @@ private:
 	std::string _text;
 
 	int printcallcounter = 0;
+	int inputcallcounter = 0;
 
 	bool foundentrypoint = false;
 	bool foundtransition = false;
@@ -32,7 +33,7 @@ private:
 
 		{"println", CLION_Function("println", {ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})},
 
-		{"input", CLION_Function("input", {})} // input(readinto);
+		{"readinto", CLION_Function("readinto", {ARG(RAW_TOKEN) /*, ARG(INT_LITERAL)*/})} // input(readinto, buffersize);
 	};
 
 	std::unordered_map<std::string, CLION_Keyword> BuiltinKeywords = {
@@ -43,12 +44,11 @@ private:
 		{"true", Token(INT_LITERAL, "1", 0)},
 		{"false", Token(INT_LITERAL, "0", 0)},
 		{"null", Token(INT_LITERAL, "0", 0)}
-
-
-
 	};
 
-	std::pair<int, std::vector<Token>> ReplaceRawTokens(std::vector<Token>& input, bool compiletime = true) const {
+	std::unordered_map<std::string, TokenType> GlobalVariables = {};
+
+	std::pair<int, std::vector<Token>> ReplaceRawTokens(std::vector<Token>& input, bool AssertCompileTime = true, bool KeepVarRTs = false) const {
 		std::vector<Token> out = {};
 		bool UsedNonCT = false;
 
@@ -57,14 +57,29 @@ private:
 				auto replacement = MapSafeGet(GlobalConstants, t.value, Token(RAW_TOKEN, "", 0));
 				//std::cout << "search for: " << t.value << ", got: " << std::string(replacement) << std::endl;
 				if (replacement.type == RAW_TOKEN) {
-					if (compiletime) {
+					if (AssertCompileTime) {
 						//std::cout << "CANNOT compile time evaulate\n";
 						// no constant has this key so cannot compile-time execute
 						return { false, {} };
 					}
 					else {
 						UsedNonCT = true;
-						out.push_back(Token(INT_LITERAL, "1", 1));
+
+						if (KeepVarRTs) {
+							out.push_back(t);
+							continue;
+						}
+
+						auto RTReplacement = MapSafeGet(GlobalVariables, t.value, RAW_TOKEN);
+						if (RTReplacement != RAW_TOKEN) {
+							t.type = RTReplacement;
+							out.push_back(t);
+						}
+						else {
+							std::cout << "COULDNT REPLACE: " << t << "\n";
+							exit(1);
+						}
+						//std::cout << "COULDNT REPLACE: " << t << std::endl;
 						//auto replacement = MapSafeGet(GlobalVariables, t.value, Token(RAW_TOKEN, "", 0));
 						// repeat for variables as this is not compile time
 					}
@@ -127,6 +142,14 @@ private:
 		printcallcounter++;
 	}
 
+	void InputCall(std::string target, TokenType type) {
+		_bss += "\t__cl__read_call_" + std::to_string(inputcallcounter) + " resb 1024";
+
+		if (type == INT_LITERAL) {
+			_text += "\n\tpush __cl__read_call_" + std::to_string(inputcallcounter) + "\n\tpush fmt_int\n\tcall _scanf\n\tadd esp, 8";
+		}
+	}
+
 	std::ofstream fwriter;
 
 #pragma region PUBLIC
@@ -154,11 +177,14 @@ section .data
     fmt_str_nl 	db "%s", 10, 0	; print a string with a newline
     fmt_int    	db "%d", 0		; print an integer
     fmt_int_nl 	db "%d", 10, 0	; print an integer with a newline
-
 )";
 		_text = R"(
 section .text
 
+)";
+
+		_bss = R"(
+section .bss
 )";
 	}
 
@@ -169,7 +195,14 @@ section .text
 
 		fwriter << _data << "\n";
 		fwriter << _bss << "\n";
-		fwriter << _text << "\n\n";
+		fwriter << _text << "\n";
+		
+		fwriter << R"(
+__ret__:
+	xor eax,eax
+	ret
+
+)";
 		fwriter << "; Thank you for using CLION :)";
 
 		fwriter.close();
@@ -185,7 +218,7 @@ section .text
 
 		if (t0.scope != prevscope) {
 			if (!foundtransition && prevscope) {
-				std::cout << "SCOPE DIDN'T CONTAIN A TRANSITION!\n";
+				std::cout << "ERROR: SCOPE DIDN'T CONTAIN A TRANSITION!\n";
 			}
 			foundtransition = false;
 			//std::cout << "SCOPE CHANGE FROM " << prevscope << ", " << t0 << "\n";
@@ -220,33 +253,81 @@ section .text
 			
 			//std::cout << "evaluating function: " << t0.value << std::endl;
 
-			auto ReplacedArgs = ReplaceRawTokens(statement, false);
+			std::pair<int, std::vector<Token>> ReplacedArgs;
 
-			if (!ReplacedArgs.first) {	// cannot compile or runtime evaulate this args list
+			// These are functions which need raw tokens to be read into
+			if (t0.value == "readinto") {
+				std::cout << "KEEPING RTS for " << t0.value << "\n";
+				ReplacedArgs = ReplaceRawTokens(statement, false, true);
+			}
+			else {
+				ReplacedArgs = ReplaceRawTokens(statement, false);
+			}
+
+			// first argument is the success of the replacement process
+			if (!ReplacedArgs.first) {	// cannot compile or runtime evaulate this args list => error
 				RaiseCLIONError(213143, "Unidentified token in function call ", statement[0].line);
 				return;
 			}
 
 			// get the args supplied to this function and check them against the signature of the function
+			std::cout << "check 1\n";
+
 			std::vector<std::vector<Token>> args = statement_func.Parse(ReplacedArgs.second);
 
+
+			// now evaluate the function call
 			if (t0.value == "print" || t0.value== "println") {
 				std::vector<Token>& toPrint = args[0];
 
 				TokenType printType = GetExpressionReturnType(toPrint);
 
+				std::cout << "check 2\n";
+
+				std::cout << "printing: " << magic_enum::enum_name(printType) << "\n";
+
 				if (printType == STR_LITERAL) { // now need to get order of operations
-					if (ReplacedArgs.first) { // we can compile time evaulate this function
+					if (ReplacedArgs.first == 1) { // we can compile time evaulate this function
 						ConstPrintCall(StrCompileTimeEvaluate(toPrint).second, (t0.value == "println"));
 					}
 				}
 				else if (printType == INT_LITERAL) {
-					if (ReplacedArgs.first) {
+					if (ReplacedArgs.first == 1) {
 						ConstPrintCall(std::to_string((int)CompileTimeEvaluate(toPrint).second), (t0.value == "println"));
+					}
+					else {
+						std::cout << "int literal runtime call!\n";
+
+
+
 					}
 				}
 			}
 		
+			else if (t0.value == "readinto") {
+				if (args[0].size() > 1) {
+					std::string errormsg = "Unexpected token in readinto buffer: ";
+					errormsg += args[0][1];
+
+					RaiseCLIONError(21456543, errormsg, args[0][1].line);
+				}
+
+				std::cout << "reading into: " << args[0][0] << "\n";
+
+				// now time to get the global variable's type
+
+				TokenType assignmenttype = MapSafeGet(GlobalVariables, args[0][0].value, RAW_TOKEN);
+
+				if (assignmenttype == RAW_TOKEN) {
+					RaiseCLIONError(84559, "Cannot readinto unitiliased variable", args[0][0].line);
+					return;
+				}
+
+				InputCall(args[0][0].value, assignmenttype);
+
+			}
+
+
 		}
 		else if (t0.type == KEYWORD) {
 
@@ -315,6 +396,35 @@ section .text
 							SafeDefineConstant(ConstName,
 								Token(FLOAT_LITERAL, std::to_string(CompileTimeValue.second), statement[0].line));
 						}
+					}
+				}
+			
+			
+				else if (statement[0].type == TYPEID) {
+					TokenType assignmentType = TypeIDtoLiteral[statement[0].value]; // grab the supplied type as a tok type
+
+					std::cout << "creating glboal variable of type: " << statement[0].value << "\n";
+
+														// we start with int x = 10
+					statement.erase(statement.begin()); // now only have x = 10 (bare LHS)
+
+					auto& sig = BuiltinKeywords["global"]; // expected signature of the global keyword
+
+					auto args = sig.ParseAssignmentStage1(statement, assignmentType, true);
+
+					if (args.second.empty()) {
+						if (assignmentType == INT_LITERAL)
+							_bss += "\n\t__cl__intvar__" + args.first[0].value + " resb 4\n";
+
+						else if (assignmentType == STR_LITERAL)
+							_bss += "\n\t__cl__strvar__" + args.first[0].value + "dq 0\n";		// strings are dynamic so we use pointes
+						
+						
+						GlobalVariables.insert({ args.first[0].value, assignmentType });
+						return;
+					}
+					else {
+						std::cout << "cannot currently create variable with default value.\n";
 					}
 				}
 			}
