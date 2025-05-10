@@ -7,6 +7,9 @@
 #include <string>
 #include <stdexcept>
 #include <sstream>
+#include <set>
+#include <algorithm>
+#include <iterator>
 
 struct CommandLineArguments {
 	std::string inputfile;
@@ -57,24 +60,30 @@ bool IsValidFloatingPoint(std::string& str) {
 	if (CountCharOccurance(str, '.') != 1) {
 		return false; // we are only counting abc.xyz as abc will be treated as an integer
 	}
+	bool founddec = false;
+	if (str.empty()) return false;
 
-	try {
-		std::stod(str);
-		return true;
+	if (!isdigit(str[0])) return false;
+
+	for (char& c : str) {
+		if (!isdigit(c)) {
+			if (!founddec && c == '.') {
+				founddec = true;
+				continue;
+			}
+			return false;
+		}
 	}
-	catch (std::invalid_argument) {
-		return false;
-	}
+	return true;
 }
 
 bool IsValidInteger(std::string& str) {
-	try {
-		std::stoi(str);
-		return true;
+	for (char& c : str) {
+		if (!isdigit(c)) {
+			return false;
+		}
 	}
-	catch (std::invalid_argument) {
-		return false;
-	}
+	return true;
 }
 
 std::string FloatToStringMinimal(double &value) {
@@ -105,6 +114,21 @@ template <typename Map, typename Key, typename Value>
 Value MapSafeGet(const Map& m, const Key& key, const Value& def) {
 	auto it = m.find(key);
 	return it != m.end() ? it->second : def;
+}
+
+
+// Returns all the items in s1 but not in s2
+template <typename T>
+std::set<T> SetDiff(std::set<T>& s1, std::set<T>& s2) {
+	std::set<T> diff;
+
+	std::set_difference(
+		s1.begin(), s1.end(),
+		s2.begin(), s2.end(),
+		std::inserter(diff, diff.begin()
+		)
+	);
+	return diff;
 }
 
 #endif 

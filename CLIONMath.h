@@ -44,10 +44,8 @@ TokenType CheckExprReturn(TokenType& lv, TokenType& rv, std::string& oper) {
 			return INT_LITERAL;
 	}
 
-	else {
-		RaiseCLIONError(31231431, "Could not perform operation");
-		return RAW_TOKEN;
-	}
+	RaiseCLIONError(31231431, "Could not perform operation");
+	return RAW_TOKEN;
 }
 
 // This function converts a vector of tokens into a std::string using their types rather than their values.

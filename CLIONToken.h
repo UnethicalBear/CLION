@@ -34,6 +34,12 @@ struct Token {
 	Token(TokenType type, std::string contents, int lineNumber, int ScopeNumber=0)
 		: type(type), value(contents), line(lineNumber), scope(ScopeNumber) {
 	}
+	Token() {
+		type = RAW_TOKEN;
+		value = "";
+		line = 0;
+		scope = 0;
+	}
 
 	bool operator==(const Token& other) const {
 		return type == other.type && value == other.value;

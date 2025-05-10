@@ -1,5 +1,12 @@
 #pragma once
 
+enum CompilerTarget {
+    Target_win32,
+    Target_win64,
+    Target_elf32,
+    Target_elf64
+};
+
 constexpr auto CLION_BEGIN_FILE = R"(
 global _main
     extern printf
@@ -26,6 +33,36 @@ _main:
 )";
 
 
+constexpr auto CLION_STR_REALLOC = R"(
+_str_realloc:
+    push ebp
+    mov ebp, esp
+    mov esi, [ebp + 8]
+    mov edi, [ebp + 12]
+    mov eax, [esi]
+    test eax, eax
+    jz .skip_free
+    push eax
+    call _free
+    add esp, 4
+.skip_free:
+    push edi
+    call _strlen
+    add esp, 4
+    mov ecx, eax
+    inc ecx
+    push ecx
+    call _malloc
+    add esp, 4
+    mov [esi], eax
+    mov edx, [esi]
+    push edi
+    push edx
+    call _strcpy
+    add esp, 8
+    pop ebp
+    ret
+)";
 
 /*
 def PRINTVARIABLE(variableName:str, addNewLine:bool = True, isInt:bool = False) -> str:

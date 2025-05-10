@@ -4,6 +4,7 @@
 #include <fstream>
 #include <unordered_map>
 #include <algorithm>
+#include <set>
 
 
 #include "CLIONGrammar.h"
@@ -38,6 +39,9 @@ private:
 	ScopeType currentscope = GLOBAL;
 
 	std::vector<double> FloatConstsEncountered = {};
+	
+	std::set<std::string> StateDependencies = {};
+	std::set<std::string> StatesResolved = {};
 
 	std::unordered_map<std::string, CLION_Function> BuiltinFunctions = {
 		{"print", CLION_Function("print", {ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})},
@@ -59,6 +63,7 @@ private:
 
 	std::unordered_map<std::string, TokenType> GlobalVariables = {};
 
+	// First: 0=error, 1=ctime, 2=rtime. Second: copy of vector with some/all raw tokens replaced
 	std::pair<int, std::vector<Token>> ReplaceRawTokens(std::vector<Token>& input, bool AssertCompileTime = true, bool KeepVarRTs = false) const {
 		std::vector<Token> out = {};
 		bool UsedNonCT = false;
@@ -82,8 +87,8 @@ private:
 
 						auto RTReplacement = MapSafeGet(GlobalVariables, t.value, RAW_TOKEN);
 						if (RTReplacement != RAW_TOKEN) {
-							out.push_back(t);
-							out.back().type = RTReplacement;
+							Token x = Token(RTReplacement, t.value, t.line, t.scope);
+							out.push_back(x);
 						}
 						else {
 							std::cout << "COULDNT REPLACE: " << t << "\n";
@@ -173,21 +178,36 @@ private:
 		else if (t == FLOAT_LITERAL) {
 			return "__cl__floatvar__" + var.value;
 		}
+		else if (t == STR_LITERAL) {
+			return "__cl__strvar__" + var.value;
+		}
+
+		RaiseCLIONError(21343, "Invalid variable type, not int or float or str", var.line);
+		return "";
 	}
 
-	void AddState(std::string StateName, bool isEntry) {
+	void AddState(Token& t, bool isEntry=false) {
+		if (isEntry) {
+			if (foundentrypoint) {
+				RaiseCLIONError(213537567, "Multiple entrypoints defined", t.line);
+				return;
+			}
+			else {
+				foundentrypoint = true;
+			}
+		}
 		if (!endedmain) {
 			_text += "\n\n\tjmp {CMAIN}\n";
 			endedmain = true;
 		}
-		_text += "\n\n__cl__state_" + StateName + ":\n";
+		_text += "\n\n__cl__state_" + t.value + ":\n";
 
 		if (isEntry) {
-			entrypointName = "__cl__state_" + StateName;
+			entrypointName = "__cl__state_" + t.value;
 		}
 	}
 
-	// the name of the location of the result is the string returned. Override location = $ will create a new variable. blank will use the default regiser
+	// the name of the location of the result is the string returned. Override location = $ will create a new variable. blank will use the default regiser (eax for ints, st0 for floats)
 	std::string RuntimeEvaluateExpression(TokenType &exprReturnType, std::vector<Token> &expr, std::string ovverideLocation="") {
 		
 		auto RPN = TokenInfixExprToRPN(expr);
@@ -322,6 +342,11 @@ private:
 			runtimeexprcounter++;
 			return var;
 		}
+		else if (ovverideLocation.size()) { // custom place needed
+			_bss += "\n\t" + ovverideLocation + " resb 4";
+			_text += "\n\tmov [" + ovverideLocation + "], eax\n";
+			return ovverideLocation;
+		}
 		else {
 			return "eax";
 		}
@@ -345,7 +370,10 @@ global _main
 
 extern _printf
 extern _scanf
-
+extern _free
+extern _malloc
+extern _strcpy
+extern _strlen
 )";
 
 		_data = R"(
@@ -363,6 +391,35 @@ section .data
 )";
 		_text = R"(
 section .text
+
+_str_realloc:
+    push ebp
+    mov ebp, esp
+    mov esi, [ebp + 8]
+    mov edi, [ebp + 12]
+    mov eax, [esi]
+    test eax, eax
+    jz .skip_free
+    push eax
+    call _free
+    add esp, 4
+.skip_free:
+    push edi
+    call _strlen
+    add esp, 4
+    mov ecx, eax
+    inc ecx
+    push ecx
+    call _malloc
+    add esp, 4
+    mov [esi], eax
+    mov edx, [esi]
+    push edi
+    push edx
+    call _strcpy
+    add esp, 8
+    pop ebp
+    ret
 
 __cl__ert_div0__:
 	push __cl__error_div_0
@@ -415,8 +472,11 @@ __ret__:
 
 
 		if (t0.scope != prevscope) {
-			if (!foundtransition && prevscope) {
+			if (!foundtransition && prevscope != GLOBAL) { // no need for transitions outside a global scope
 				std::cout << "ERROR: SCOPE DIDN'T CONTAIN A TRANSITION!\n";
+			}
+			if (t0.scope == 0) { // back to global scope
+				currentscope = GLOBAL;
 			}
 			foundtransition = false;
 		}
@@ -671,13 +731,13 @@ __ret__:
 			else if (t0.value == "const")
 				RaiseCLIONError(1234132412, "scopes are not supported yet. Try defining as global const.");
 #pragma endregion
-#pragma region KEYWORD - ENTRYPOINT
-			else if (t0.value == "entrypoint") {
-				if (foundentrypoint) {
-					RaiseCLIONError(213537567, "Multiple entrypoints defined", t0.line);
-					return;
-				}
-				foundentrypoint = true;
+			else if (t0.value == "entrypoint"  || t0.value == "reject" || t0.value == "accept" || t0.value == "state") {
+				if (t0.value == "accept" || t0.value == "reject")
+					currentscope = ACCEPT_REJECT;
+				else if (t0.value == "entrypoint")
+					currentscope = ENTRYPOINT;
+				else
+					currentscope = STATE;
 
 				if (statement.size() > 1) {
 					std::string msg = "Unexpected token in scope declaration: ";
@@ -691,13 +751,134 @@ __ret__:
 					RaiseCLIONError(535321, msg, statement[0].line);
 					return;
 				}
+				AddState(statement[0], (t0.value == "entrypoint"));
+			}
+		
+			else if (t0.value == "transition") {
+				if (statement.empty()) {
+					RaiseCLIONError(535321, "transition requested with no state supplied", statement[0].line);
+					return;
+				}
+				
+				if (statement[0].type != RAW_TOKEN) {
+					std::string msg = "Unexpected token in scope declaration: ";
+					msg += statement[1];
+					RaiseCLIONError(535321, msg, statement[0].line);
+					return;
+				}
+				
+				std::string StateName = statement[0].value;
+				StateDependencies.insert(StateName);	// we are now dependent on this state existing at some point in the file.
 
-				AddState(statement[0].value, 1);
-				//_text += "__cl__state_" + statement[0].value + ":\n";
+				if (statement.size()==1){
+					// transition ___; <- no condition, always transition
+					_text += "\n\tjmp __cl__state_" + StateName;
+					foundtransition = true;
+					return; // nothing else needs to be done.
+				}
+				else {
+					// transition ___ when _____; 
+					statement.erase(statement.begin());
+					if (statement[0] != Token(KEYWORD, "when", 0)) {
+						std::cout << "put error here." << statement[0] << "\n";
+						return;
+					}
+					statement.erase(statement.begin());
+
+					bool foundComparator = false;
+					std::vector<Token> LHS = {};
+					std::vector<Token> RHS = {};
+					Token comparator;
+					
+					for (Token& tok : statement) {
+						if (tok.type == COMPARATOR) {
+							if (foundComparator) {
+								std::cout << "ERROR! 2 comparators\n";
+							}
+							comparator = tok;
+							foundComparator = true;
+							continue;
+						}
+
+						if (foundComparator) {
+							RHS.emplace_back(tok);
+						}
+						else {
+							LHS.emplace_back(tok);
+						}
+					}
+
+					if (!foundComparator) {
+						std::cout << "ERROR! no comaparator!\n";
+					}
+
+					auto LHSRTReplaced = ReplaceRawTokens(LHS, false);
+					auto RHSRTReplaced = ReplaceRawTokens(RHS, false);
+
+					auto LHSReplaced = ReplaceRawTokens(LHS, false, true);
+					auto RHSReplaced = ReplaceRawTokens(RHS, false, true);
+
+					TokenType LHSType = GetExpressionReturnType(LHSRTReplaced.second);
+					TokenType RHSType = GetExpressionReturnType(RHSRTReplaced.second);
+				
+					if (LHSType != RHSType) {
+						std::cout << "ERROR! types of LHS and RHS are different!\n";
+						return;
+					}
+
+					if (LHSRTReplaced.first == 1) { // can compile time evaulate the LHS
+						double LHSDouble = CompileTimeEvaluate(LHS).second;
+						if (LHSType == INT_LITERAL) {
+							_text += "\n\tmov eax, " + std::to_string((int)LHSDouble);
+
+						}
+					}
+					else { // must runtime evaulate
+						RuntimeEvaluateExpression(LHSType, LHS);
+						_text += "\n\tpop eax";
+					}
+
+					if (RHSRTReplaced.first == 1) { // can compile time evaulate the LHS
+						double RHSDouble = CompileTimeEvaluate(RHSReplaced.second).second;
+						if (RHSType == INT_LITERAL) {
+							_text += "\n\tmov ebx, " + std::to_string((int)RHSDouble);
+						}
+					}
+					else { // must runtime evaulate
+						RuntimeEvaluateExpression(RHSType, RHS);
+						_text += "\n\tpop ebx";
+					}
+
+					_text += "\n\tcmp eax, ebx";
+
+					if (LHSType == INT_LITERAL && RHSType == INT_LITERAL) {
+						if (comparator.value == "<") {
+							_text += "\n\tjl ";
+						}
+						else if (comparator.value == ">") {
+							_text += "\n\tjg ";
+						}
+						else if (comparator.value == "<=") {
+							_text += "\n\tjle ";
+						}
+						else if (comparator.value == ">=") {
+							_text += "\n\tjge ";
+						}
+						else if (comparator.value == "==") {
+							_text += "\n\tje ";
+						}
+						_text += "__cl__state_" + StateName + "\n";
+					}
+				}
 			}
 		}
-#pragma endregion
-		
+
+		else if (statement.empty() && t0 == Token(RAW_TOKEN, "__ret__", 0)) {
+			// return ok
+			foundtransition = true;
+			_text += "\n\tjmp __ret__\n";
+		}
+
 		else {
 			std::string errormsg = "Unexpected start of statement";
 			errormsg += t0;

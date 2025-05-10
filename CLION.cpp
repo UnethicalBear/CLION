@@ -138,6 +138,17 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					CreateToken(tmp, output, IsGlobalScope, ScopeCounter, i+1);
 				}
 
+				else if (isdigit(c) && !isdigit(prev) || isdigit(prev) && !isdigit(c)) {
+					// switch from a number to a non-number e.g. x==1
+					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
+					tmpBuffer += c;
+				}
+				else if ((isalpha(c) && !isalpha(prev) || isalpha(prev) && !isalpha(c)) && (prev != '_' && c !='_')) {
+					// switch from a number to a non-number e.g. x==1
+					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
+					tmpBuffer += c;
+				}
+
 				else if (c != '\t' && c != ' ' && c != '\n') {
 					tmpBuffer += c;
 				}
@@ -174,11 +185,11 @@ static void AssembleAndRun(bool run, bool savetemps) {
 	const char* cmd;
 
 	if (run) {
-		cmd = "nasm -f win32 -o out/out.o out/out.asm && gcc -o out/out out/out.o && cd out && out.exe";
+		cmd = "nasm -f win32 -o out/out.obj out/out.asm && gcc -o out/out out/out.obj && cd out && out.exe";
 		std::cout << "=================================Output=================================" << std::endl;
 	}
 	else
-		cmd = "nasm -f win32 -o out/out.o out/out.asm && gcc -o out/out out/out.o";
+		cmd = "nasm -f win32 -o out/out.obj out/out.asm && gcc -o out/out out/out.obj";
 
 	//system("cls");
 	system(cmd);
