@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <string>
 #include <stdexcept>
+#include <sstream>
 
 struct CommandLineArguments {
 	std::string inputfile;
@@ -58,7 +59,7 @@ bool IsValidFloatingPoint(std::string& str) {
 	}
 
 	try {
-		std::stof(str);
+		std::stod(str);
 		return true;
 	}
 	catch (std::invalid_argument) {
@@ -75,6 +76,21 @@ bool IsValidInteger(std::string& str) {
 		return false;
 	}
 }
+
+std::string FloatToStringMinimal(double &value) {
+	std::ostringstream oss;
+	oss << std::fixed << value;		// doing this way stops 1.000000000000 happening
+	std::string result = oss.str();
+
+	if (result.find('.') != std::string::npos) { 	// Trim trailing zeros after the decimal point
+		result.erase(result.find_last_not_of('0') + 1); // Erase trailing zeros 
+		if (result.back() == '.') { // Erase trailing dot if no digits after it
+			result.pop_back();
+		}
+	}
+	return result;
+}
+
 
 void ReplaceAllOccurances(std::string& str, const std::string& from, const std::string& to) {
 	if (from.empty()) return;  // Avoid infinite loop

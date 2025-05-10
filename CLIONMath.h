@@ -88,16 +88,14 @@ std::vector<Token> TokenInfixExprToRPN(std::vector<Token>& expression) {
 	}
 
 	// Step 2: Shunting yard time to convert to RPN!
-
-	// reserve as many things are as in formatted input but we shouldn't need to use all of them
 	std::vector<Token> RPNQueue;
 	std::stack<Token> RPNStack;
 
 	std::map<std::string, int> Precedence = {
-		{Token(M_OPERATOR, "+", 0),1},
-		{Token(M_OPERATOR, "-", 0),1},
-		{Token(M_OPERATOR, "*", 0),2},
-		{Token(M_OPERATOR, "/", 0),2}
+		{"+",1},
+		{"-",1},
+		{"*",2},
+		{"/",2}
 	};
 
 	for (auto& token : FormattedInput) {
@@ -109,14 +107,14 @@ std::vector<Token> TokenInfixExprToRPN(std::vector<Token>& expression) {
 			while (RPNStack.size()) {
 				Token top = RPNStack.top();
 
-				int topPrecendence = MapSafeGet(Precedence, top, -1);
+				int topPrecendence = MapSafeGet(Precedence, top.value, -1);
 
 				if (topPrecendence == -1) {
 					// this isn't an operator
 					break;
 				}
 				// this operator has a greater precendence 
-				if (MapSafeGet(Precedence, token, -1) <= topPrecendence) {
+				if (MapSafeGet(Precedence, token.value, -1) <= topPrecendence) {
 					RPNQueue.emplace_back(
 						top
 					);
@@ -321,20 +319,20 @@ inline TokenType GetExpressionReturnType(std::vector<Token> &expression) {
 }
 
 // This function evaulates a std::string vector RPN equation
-float EvaluateRPNString(std::vector<std::string> &TokenisedInput) {
-	std::stack<float> RPNStack;
+double EvaluateRPNString(std::vector<std::string> &TokenisedInput) {
+	std::stack<double> RPNStack;
 
 	for (int i = 0; i < TokenisedInput.size(); i++) {
 		std::string top = TokenisedInput[i];
 
 		if (top != "+" && top != "-" && top != "/" && top != "*") {
 
-			RPNStack.push(std::stof(top));
+			RPNStack.push(std::stod(top));
 			continue;
 		}
 
-		float a = RPNStack.top(); RPNStack.pop();
-		float b = RPNStack.top(); RPNStack.pop();
+		double a = RPNStack.top(); RPNStack.pop();
+		double b = RPNStack.top(); RPNStack.pop();
 
 		if (TokenisedInput[i] == "+") {
 			RPNStack.push(b + a);
@@ -354,19 +352,19 @@ float EvaluateRPNString(std::vector<std::string> &TokenisedInput) {
 }
 
 // This function evaulates a Token vector RPN equation
-float EvaluateRPNTokenString(std::vector<Token>& TokenisedInput) {
-	std::stack<float> RPNStack;
+double EvaluateRPNTokenString(std::vector<Token>& TokenisedInput) {
+	std::stack<double> RPNStack;
 
 	for (int i = 0; i < TokenisedInput.size(); i++) {
 		Token top = TokenisedInput[i];
 
 		if (top.type != M_OPERATOR) {
-			RPNStack.push(std::stof(top.value));
+			RPNStack.push(std::stod(top.value));
 			continue;
 		}
 
-		float a = RPNStack.top(); RPNStack.pop();
-		float b = RPNStack.top(); RPNStack.pop();
+		double a = RPNStack.top(); RPNStack.pop();
+		double b = RPNStack.top(); RPNStack.pop();
 
 		if (top.value == "+") {
 			RPNStack.push(b + a);

@@ -37,7 +37,7 @@ private:
 
 	ScopeType currentscope = GLOBAL;
 
-	std::vector<float> FloatConstsEncountered = {};
+	std::vector<double> FloatConstsEncountered = {};
 
 	std::unordered_map<std::string, CLION_Function> BuiltinFunctions = {
 		{"print", CLION_Function("print", {ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})},
@@ -107,7 +107,7 @@ private:
 		return { 1 + UsedNonCT, out };
 	}
 
-	std::pair<bool, float> CompileTimeEvaluate(std::vector<Token>& input) const {
+	std::pair<bool, double> CompileTimeEvaluate(std::vector<Token>& input) const {
 		// so now we know we can compile time-evaulate, time to actually do so
 		auto InputAsRPN = TokenInfixExprToRPN(input);
 
@@ -192,6 +192,13 @@ private:
 		
 		auto RPN = TokenInfixExprToRPN(expr);
 
+		//std::cout << "====\n";
+		//for (auto& x : RPN) {
+		//	std::cout << x << "\n";
+		//}
+		//std::cout << "====\n";
+
+
 		if (exprReturnType == INT_LITERAL) {			// integer maths
 			std::stack<Token> RPNStack;
 
@@ -239,8 +246,8 @@ private:
 			_bss += "";
 
 			for (Token& tok : RPN) {
-				if (tok.type == FLOAT_LITERAL) {
-					float f = std::stof(tok.value);
+				if (tok.type == FLOAT_LITERAL || tok.type == INT_LITERAL) {
+					double f = std::stod(tok.value);
 					if (f == 1.0f) {
 						_text += "\n\tfld1";
 						continue;
@@ -251,12 +258,23 @@ private:
 					}
 
 
-					std::string floatval = tok.value;	// create a copy as to not modify the actual token
+					std::string floatval = FloatToStringMinimal(f);	// create a copy as to not modify the actual token
 					ReplaceAllOccurances(floatval, ".", "_");
 
+					std::string tokval;
+					
+					if (tok.value.find('.') == std::string::npos) {
+						// need to force nasm into using a float
+						tokval = tok.value + ".0";
+					}
+					else {
+						tokval = tok.value;
+					}
+
 					if (std::find(FloatConstsEncountered.begin(), FloatConstsEncountered.end(), f) == FloatConstsEncountered.end()) {
-						// haven't made a float const for this yet.
-						_data += "\n\t__cl__float__" + floatval + " dq " + tok.value + "\n";
+						// haven't made a 
+						// const for this yet.
+						_data += "\n\t__cl__float__" + floatval + " dq " + tokval + "\n";
 
 						FloatConstsEncountered.push_back(f);
 					}
@@ -269,7 +287,7 @@ private:
 
 				else if (tok.type == M_OPERATOR) {
 					if (tok.value == "/") {
-						_text += "\n\tfdiv";
+						_text += "\n\tftst\n\tfstsw ax\n\tsahf\n\tjz __cl__ert_div0__\n\tfdiv";
 					} else if (tok.value == "*") {
 						_text += "\n\tfmul";
 					}
@@ -339,10 +357,19 @@ section .data
 	fmt_float		db "%f", 0
 	fmt_float_nl	db "%f", 10, 0
 	fmt_float_in	db "%lf", 0
+
+	__cl__error_div_0 db "CLION Runtime Error 904: Attempt to divide by zero.", 10, 0
 	
 )";
 		_text = R"(
 section .text
+
+__cl__ert_div0__:
+	push __cl__error_div_0
+	push fmt_str_nl
+	call _printf
+	add esp, 8
+	jmp __ret__	
 
 _main:
 )";
