@@ -100,12 +100,12 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					c == '?'
 					)
 				{
-					RaiseCLIONError(2, ("invalid character: " + c), i+1);
+					RaiseCLIONError(2, ("invalid character: " + c), i + 1);
 					return {};
 				}
 
 				else if (c == ' ') {
-					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i+1);
+					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
 				}
 
 				else if (c == '{') {
@@ -132,23 +132,28 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					CreateToken(tmp, output, IsGlobalScope, ScopeCounter, i + 1);
 				}
 
-				else if (c == '(' || c == ')' || c == ';' || c == '+' || c == '-' || c == '/' || c == '*' || c==',') {
-					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i+1);
+				else if (c == '(' || c == ')' || c == ';' || c == '+' || c == '-' || c == '/' || c == '*' || c == ',') {
+					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
 					std::string tmp = std::string(1, c);
-					CreateToken(tmp, output, IsGlobalScope, ScopeCounter, i+1);
+					CreateToken(tmp, output, IsGlobalScope, ScopeCounter, i + 1);
 				}
 
-				else if (isdigit(c) && !isdigit(prev) || isdigit(prev) && !isdigit(c)) {
+				// create a new token if:
+
+				// we were numeric and now we are not alphanumeric or an _, e.g. t22312_213d is allowed as a rt
+				//  but t323=23 isn't.
+				// or, create a token if we were non-alphanumeric (but not an _) and now are
+
+				else if (
+					isdigit(prev) && (!isalnum(c) and c != '_') ||
+
+					(!isalnum(prev) and prev != '_') && isdigit(c)
+					
+					) {
 					// switch from a number to a non-number e.g. x==1
 					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
 					tmpBuffer += c;
 				}
-				else if ((isalpha(c) && !isalpha(prev) || isalpha(prev) && !isalpha(c)) && (prev != '_' && c !='_')) {
-					// switch from a number to a non-number e.g. x==1
-					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
-					tmpBuffer += c;
-				}
-
 				else if (c != '\t' && c != ' ' && c != '\n') {
 					tmpBuffer += c;
 				}

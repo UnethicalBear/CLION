@@ -44,11 +44,10 @@ private:
 	std::set<std::string> StatesResolved = {};
 
 	std::unordered_map<std::string, CLION_Function> BuiltinFunctions = {
-		{"print", CLION_Function("print", {ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})},
-
-		{"println", CLION_Function("println", {ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})},
-
-		{"readinto", CLION_Function("readinto", {ARG(RAW_TOKEN) /*, ARG(INT_LITERAL)*/})} // input(readinto, buffersize);
+		{"print",	 CLION_Function("print",	{ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})}, // print(...);
+		{"println",  CLION_Function("println",	{ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})}, // println(...);
+		{"readinto", CLION_Function("readinto", {ARG(RAW_TOKEN)										})}, // input(readinto, buffersize);
+		{"exit",	 CLION_Function("exit",		{ARG(INT_LITERAL)									})}	// exit(code);
 	};
 
 	std::unordered_map<std::string, CLION_Keyword> BuiltinKeywords = {
@@ -374,6 +373,7 @@ extern _free
 extern _malloc
 extern _strcpy
 extern _strlen
+extern _exit
 )";
 
 		_data = R"(
@@ -472,8 +472,11 @@ __ret__:
 
 
 		if (t0.scope != prevscope) {
-			if (!foundtransition && prevscope != GLOBAL) { // no need for transitions outside a global scope
-				std::cout << "ERROR: SCOPE DIDN'T CONTAIN A TRANSITION!\n";
+			if (!foundtransition && prevscope == 0) { // no need for transitions outside a global scope,
+				if (currentscope != ACCEPT_REJECT) {	// no need for transitions outside an a/r state
+					std::cout << "ERROR: SCOPE DIDN'T CONTAIN A TRANSITION!\n";
+					std::cout << "current scope: " << magic_enum::enum_name(currentscope) << "\n";
+				}
 			}
 			if (t0.scope == 0) { // back to global scope
 				currentscope = GLOBAL;
@@ -592,12 +595,16 @@ __ret__:
 				InputCall(args[0][0].value, assignmenttype);
 
 			}
-
-
+			else if (t0.value == "exit") {
+				if (currentscope != ACCEPT_REJECT) {
+					RaiseCLIONError(303, "Cannot call exit() outisde an accept or reject state.", args[0][0].line);
+				}
+				else {
+					_text += "\n\tpush " + args[0][0].value + "\n\tcall _exit";
+				}
+			}
 		}
 		else if (t0.type == KEYWORD) {
-
-#pragma region KEYWORD - GLOBAL 
 
 			if (t0.value == "global") {		// we are creating either a global variable or a global constant
 
@@ -726,11 +733,11 @@ __ret__:
 					}
 				}
 			}
-#pragma endregion 
-#pragma region KEYWORD - CONST
-			else if (t0.value == "const")
+			
+			else if (t0.value == "const"){
 				RaiseCLIONError(1234132412, "scopes are not supported yet. Try defining as global const.");
-#pragma endregion
+			}
+			
 			else if (t0.value == "entrypoint"  || t0.value == "reject" || t0.value == "accept" || t0.value == "state") {
 				if (t0.value == "accept" || t0.value == "reject")
 					currentscope = ACCEPT_REJECT;
@@ -755,6 +762,8 @@ __ret__:
 			}
 		
 			else if (t0.value == "transition") {
+				foundtransition = true;
+
 				if (statement.empty()) {
 					RaiseCLIONError(535321, "transition requested with no state supplied", statement[0].line);
 					return;
@@ -773,7 +782,6 @@ __ret__:
 				if (statement.size()==1){
 					// transition ___; <- no condition, always transition
 					_text += "\n\tjmp __cl__state_" + StateName;
-					foundtransition = true;
 					return; // nothing else needs to be done.
 				}
 				else {
