@@ -130,7 +130,7 @@ private:
 			// this means that the global constant already exists! error!
 			std::string message = "Attempt to redefine constant: ";
 			message += ConstName;
-			RaiseCLIONError(2313541, message, value.line);
+			RaiseCLIONError(200, message, value.line);
 		}
 		else {
 			if (value.type == STR_LITERAL) {	//	message db "hello", 0
@@ -188,7 +188,7 @@ private:
 	void AddState(Token& t, bool isEntry=false) {
 		if (isEntry) {
 			if (foundentrypoint) {
-				RaiseCLIONError(213537567, "Multiple entrypoints defined", t.line);
+				RaiseCLIONError(300, "Multiple entrypoints defined", t.line);
 				return;
 			}
 			else {
@@ -359,7 +359,7 @@ public:
 		fwriter = std::ofstream("out/out.asm");
 
 		if (!fwriter.good()) {
-			RaiseCLIONError(123, "Could not open out/out.asm");
+			RaiseCLIONError(5, "Could not open out/out.asm");
 			return;
 		}
 
@@ -435,15 +435,11 @@ _main:
 section .bss
 )";
 
-		std::string s =  "abc{abc}";
-
-		replace_with(s, "{abc}", "def");
-
 	}
 
 	void Write() {
 		if (!foundentrypoint) {
-			RaiseCLIONError(12314, "No entrypoint state declared, cannot compile.");
+			RaiseCLIONError(301, "No entrypoint state declared, cannot compile.");
 		}
 
 		replace_with(_text, "{CMAIN}", entrypointName);
@@ -518,7 +514,7 @@ __ret__:
 
 			// first argument is the success of the replacement process
 			if (!ReplacedArgs.first) {	// cannot compile or runtime evaulate this args list => error
-				RaiseCLIONError(213143, "Unidentified token in function call ", statement[0].line);
+				RaiseCLIONError(212, "Unidentified token in function call ", statement[0].line);
 				return;
 			}
 
@@ -553,7 +549,7 @@ __ret__:
 						ReplacedArgs.second.pop_back();
 						std::string location = RuntimeEvaluateExpression(printType, RTReplacedArgs.second);
 
-						_text += "\n\tpush fmt_int";	// no need to push eax because the result will be in eax
+						_text += "\tpush fmt_int";	// no need to push eax because the result will be in eax
 						if (t0.value == "println") _text += "_nl";	// add a newline if needed
 						_text += "\n\tcall _printf\n\tadd esp, 8"; // call and align stack pointer
 					}
@@ -578,17 +574,16 @@ __ret__:
 		
 			else if (t0.value == "readinto") {
 				if (args[0].size() > 1) {
-					std::string errormsg = "Unexpected token in readinto buffer: ";
+					std::string errormsg = "Too many arguments supplied for readinto call, not expecting: ";
 					errormsg += args[0][1];
-
-					RaiseCLIONError(21456543, errormsg, args[0][1].line);
+					RaiseCLIONError(206, errormsg, args[0][1].line);
 				}
 
 				// now time to get the global variable's type
 				TokenType assignmenttype = MapSafeGet(GlobalVariables, args[0][0].value, RAW_TOKEN);
 
 				if (assignmenttype == RAW_TOKEN) {
-					RaiseCLIONError(84559, "Cannot readinto unitiliased variable", args[0][0].line);
+					RaiseCLIONError(304, "Cannot readinto unitiliased variable", args[0][0].line);
 					return;
 				}
 
@@ -611,7 +606,7 @@ __ret__:
 				if (statement[0] == Token(KEYWORD, "const", 0)) { // global const int x = 10;
 
 					if (statement[1].type != TYPEID) {	// after the const, we need a type declaration
-						RaiseCLIONError(111000, "Invalid keyword argument, expected typeid in declaration.", statement[1].line);
+						RaiseCLIONError(212, "Invalid keyword argument, expected typeid in declaration.", statement[1].line);
 						return;
 					}
 
@@ -631,11 +626,11 @@ __ret__:
 					auto compileTimeArgs = ReplaceRawTokens(args.second);
 
 					if (!compileTimeArgs.first) {
-						RaiseCLIONError(3847591, "Attempting to set const to a non-const", statement[0].line);
+						RaiseCLIONError(201, "Attempting to set const to a non-const", statement[0].line);
 					}
 
 					if (!sig.ParseAssignmentStage2(compileTimeArgs.second, assignmentType)) {
-						RaiseCLIONError(3847591, "Attempting to set const to a non-const", statement[0].line);
+						RaiseCLIONError(201, "Attempting to set const to a non-const", statement[0].line);
 					}
 
 					std::string ConstName = args.first[0].value;
@@ -644,7 +639,7 @@ __ret__:
 						auto CompileTimeValue = StrCompileTimeEvaluate(compileTimeArgs.second);
 						
 						if (!CompileTimeValue.first) {
-							RaiseCLIONError(3145, "Attempt to define a constant with a variable value", statement[0].line);
+							RaiseCLIONError(201, "Attempt to define a constant with a variable value", statement[0].line);
 							return;
 						}
 
@@ -657,7 +652,7 @@ __ret__:
 						auto CompileTimeValue = CompileTimeEvaluate(compileTimeArgs.second);
 
 						if (!CompileTimeValue.first) {
-							RaiseCLIONError(3145, "Attempt to define a constant with a variable value", statement[0].line);
+							RaiseCLIONError(201, "Attempt to define a constant with a variable value", statement[0].line);
 							return;
 						}
 
@@ -749,13 +744,13 @@ __ret__:
 				if (statement.size() > 1) {
 					std::string msg = "Unexpected token in scope declaration: ";
 					msg += statement[1];
-					RaiseCLIONError(535321, msg, statement[0].line);
+					RaiseCLIONError(212, msg, statement[0].line);
 					return;
 				}
 				else if (statement[0].type != RAW_TOKEN) {
 					std::string msg = "Unexpected token in scope declaration: ";
 					msg += statement[1];
-					RaiseCLIONError(535321, msg, statement[0].line);
+					RaiseCLIONError(212, msg, statement[0].line);
 					return;
 				}
 				AddState(statement[0], (t0.value == "entrypoint"));
@@ -765,14 +760,14 @@ __ret__:
 				foundtransition = true;
 
 				if (statement.empty()) {
-					RaiseCLIONError(535321, "transition requested with no state supplied", statement[0].line);
+					RaiseCLIONError(212, "transition requested with no state supplied", statement[0].line);
 					return;
 				}
 				
 				if (statement[0].type != RAW_TOKEN) {
 					std::string msg = "Unexpected token in scope declaration: ";
 					msg += statement[1];
-					RaiseCLIONError(535321, msg, statement[0].line);
+					RaiseCLIONError(212, msg, statement[0].line);
 					return;
 				}
 				
@@ -881,17 +876,58 @@ __ret__:
 			}
 		}
 
+		// if line is just __ret__ we skip to "return 0;"
 		else if (statement.empty() && t0 == Token(RAW_TOKEN, "__ret__", 0)) {
 			// return ok
 			foundtransition = true;
 			_text += "\n\tjmp __ret__\n";
 		}
 
+		else if (t0.type == RAW_TOKEN && MapSafeGet(GlobalVariables, t0.value, RAW_TOKEN) != RAW_TOKEN) {
+			// we are reassigning a variable
+			std::cout << "Reassigning value of: " << t0.value << std::endl;
+
+			if (statement.size() < 2) {
+				std::string msg = "Unexpected statement: ";
+				msg += t0;
+				RaiseCLIONError(2145483219, msg, t0.line);
+				return;
+			}
+
+			AssignmentType type = ParseVariableReassignment(statement);
+			TokenType toktype = MapSafeGet(GlobalVariables, t0.value, RAW_TOKEN);
+			std::cout << magic_enum::enum_name(type) << "\n";
+
+			
+			if (toktype == INT_LITERAL) {
+				if (type == A_DEC) {
+					_text += "\n\tmov eax, [__cl__intvar__" + t0.value + "]";
+					_text += "\n\tdec eax";
+					_text += "\n\tmov [__cl__intvar__" + t0.value + "], eax";
+					return;
+				} else if (type == A_INC) {
+					_text += "\n\tmov eax, [__cl__intvar__" + t0.value + "]";
+					_text += "\n\tinc eax";
+					_text += "\n\tmov [__cl__intvar__" + t0.value + "], eax";
+					return;
+				}
+
+				RuntimeEvaluateExpression(toktype, statement);	// value in eax
+
+				if (type == A_EQUALS) {
+					_text += "\n\tmov [__cl__intvar__" + t0.value + "], eax\n";
+				}
+			}
+			else if (toktype == FLOAT_LITERAL) {
+
+			}
+
+
+		}
 		else {
 			std::string errormsg = "Unexpected start of statement";
 			errormsg += t0;
-
-			RaiseCLIONError(21345435, errormsg, t0.line);
+			RaiseCLIONError(211, errormsg, t0.line);
 		}
 	}
 };

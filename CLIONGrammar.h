@@ -232,4 +232,71 @@ struct CLION_Keyword {
 	}
 };
 
+
+enum AssignmentType {
+	A_EQUALS,		//	x = ...
+	A_INC,			//	x++
+	A_DEC,			//	x-- 
+	A_DIV,			//	x /= ...
+	A_MUL,			//	x *= ...
+	A_SUB,			//	x -= ...
+	A_ADD			//	x += ...
+};
+
+AssignmentType ParseVariableReassignment(std::vector<Token>& statement) {
+	// the first token can be:
+	//		=, +, -, /, *
+
+	// the second token can be:
+	//		- (if prev was -), + (if prev was +), = (if prev was /, -, *, +) or the start of the expression
+	
+	// this function does trim the expression.
+
+	// The statement must, at a minumum be 2 tokens long. We know that the statement is to get to this function call.
+
+	if (statement[0].type == EQUALS) {
+		if (
+			statement[1].type == M_OPERATOR ||
+			statement[1].type == B_OPERATOR ||
+			statement[1].type == COMPARATOR
+			) {
+
+			std::string values = "Invalid reassingment operator: " + statement[0].value + statement[1].value;
+			RaiseCLIONError(123421, values);
+		}
+		else {
+			statement.erase(statement.begin());
+			return A_EQUALS;
+		}
+	}
+	else if (statement[0].type == M_OPERATOR) {
+		if (statement[1].type == EQUALS) {
+			statement.erase(statement.begin() + 1);	// remove first 2 tokens
+			
+			if (statement[0].value == "/") {
+				return A_DIV;
+			}
+			if (statement[0].value == "*") {
+				return A_MUL;
+			}
+			if (statement[0].value == "+") {
+				return A_ADD;
+			}
+			else {
+				return A_SUB;
+			}
+		}
+		else if ((statement[0] == Token(M_OPERATOR, "+",0) && (statement[1] == Token(M_OPERATOR, "+", 0)))){
+			return A_INC;
+		}
+		else if ((statement[0] == Token(M_OPERATOR, "-", 0) && (statement[1] == Token(M_OPERATOR, "-", 0)))) {
+			return A_DEC;
+		}
+		else {
+			RaiseCLIONError(24532, "Cannot perform mathematical operation in assignment.", statement[0].line);
+		}
+	}
+}
+
+
 #endif // CLION_GRAMMAR_H

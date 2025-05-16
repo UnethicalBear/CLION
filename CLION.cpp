@@ -100,7 +100,8 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					c == '?'
 					)
 				{
-					RaiseCLIONError(2, ("invalid character: " + c), i + 1);
+					std::string errormsg = "Invalid character: " + c;
+					RaiseCLIONError(2, errormsg, i + 1);
 					return {};
 				}
 
@@ -110,7 +111,7 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 
 				else if (c == '{') {
 					if (!IsGlobalScope) {
-						RaiseCLIONError(214582, "CLION doesn't allow embedded scopes. ", i + 1);
+						RaiseCLIONError(214582, "CLION doesn't allow embedded scopes.", i + 1);
 						return {};
 					}
 					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
@@ -145,9 +146,9 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 				// or, create a token if we were non-alphanumeric (but not an _) and now are
 
 				else if (
-					isdigit(prev) && (!isalnum(c) and c != '_') ||
+					isalnum(prev) && (!isalnum(c) and c != '_') ||
 
-					(!isalnum(prev) and prev != '_') && isdigit(c)
+					(!isalnum(prev) and prev != '_') && isalnum(c)
 					
 					) {
 					// switch from a number to a non-number e.g. x==1
