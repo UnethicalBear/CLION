@@ -47,7 +47,7 @@ private:
 		{"print",	 CLION_Function("print",	{ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})}, // print(...);
 		{"println",  CLION_Function("println",	{ONE_ARG_OF(INT_LITERAL, STR_LITERAL, FLOAT_LITERAL)})}, // println(...);
 		{"readinto", CLION_Function("readinto", {ARG(RAW_TOKEN)										})}, // input(readinto, buffersize);
-		{"exit",	 CLION_Function("exit",		{ARG(INT_LITERAL)									})}	// exit(code);
+		{"exit",	 CLION_Function("exit",		{ARG(INT_LITERAL)									})}	 // exit(code);
 	};
 
 	std::unordered_map<std::string, CLION_Keyword> BuiltinKeywords = {
@@ -353,7 +353,6 @@ private:
 
 	std::ofstream fwriter;
 
-#pragma region PUBLIC
 public:
 	void Begin(std::string outfile) {
 		fwriter = std::ofstream("out/out.asm");
@@ -387,7 +386,7 @@ section .data
 	fmt_float_in	db "%lf", 0
 
 	__cl__error_div_0 db "CLION Runtime Error 904: Attempt to divide by zero.", 10, 0
-	
+	__cl__error_overrun db "CLION Runtime Error 905: State overran.", 10, 0
 )";
 		_text = R"(
 section .text
@@ -426,8 +425,16 @@ __cl__ert_div0__:
 	push fmt_str_nl
 	call _printf
 	add esp, 8
-	jmp __ret__	
+	push 904
+	call _exit
 
+__cl__ert_overrun__:
+	push __cl__error_overrun
+	push fmt_str_nl
+	call _printf
+	add esp, 8
+	push 905
+	call _exit
 _main:
 )";
 
@@ -465,30 +472,15 @@ __ret__:
 		// print(... or global ...
 
 		Token t0 = statement[0];// cannot use & as we then erase the token
-
-
-		if (t0.scope != prevscope) {
-			if (!foundtransition && prevscope == 0) { // no need for transitions outside a global scope,
-				if (currentscope != ACCEPT_REJECT) {	// no need for transitions outside an a/r state
-					std::cout << "ERROR: SCOPE DIDN'T CONTAIN A TRANSITION!\n";
-					std::cout << "current scope: " << magic_enum::enum_name(currentscope) << "\n";
-				}
-			}
-			if (t0.scope == 0) { // back to global scope
-				currentscope = GLOBAL;
-			}
-			foundtransition = false;
-		}
-		prevscope = t0.scope;
+		statement.erase(statement.begin());
 
 		if (t0 == Token(RAW_TOKEN, "@@exit@@", 0, 0)) {
 			// this token marks the end of the file.
-			return;
+			
+			// do nothing
 		}
 
-		statement.erase(statement.begin());
-
-		if (t0.type == FUNCTION) {
+		else if (t0.type == FUNCTION) {
 			CLION_Function statement_func = BuiltinFunctions[t0.value];
 
 			if (statement_func.name == "NULL") {
@@ -498,6 +490,7 @@ __ret__:
 
 			// functions must be wrapped in (), so check the first and last token in the statement
 			else if (statement[0] != Token(L_BRACKET, "(", 0) || statement.back() != Token(R_BRACKET, ")", 0)) {
+				// no reason for them doing so other than convention.
 				std::cout << "ERROR - function args require (...)!";
 				std::cout << std::string(statement[0]) << " " << std::string(statement.back());
 				return;
@@ -531,6 +524,8 @@ __ret__:
 			}
 			
 			// now evaluate the function call
+
+			// PRINT AND PRINTLN
 			if (t0.value == "print" || t0.value== "println") {
 				std::vector<Token>& toPrint = args[0];
 
@@ -572,6 +567,7 @@ __ret__:
 				}
 			}
 		
+			// READINTO
 			else if (t0.value == "readinto") {
 				if (args[0].size() > 1) {
 					std::string errormsg = "Too many arguments supplied for readinto call, not expecting: ";
@@ -590,17 +586,23 @@ __ret__:
 				InputCall(args[0][0].value, assignmenttype);
 
 			}
+			
+			// EXIT
 			else if (t0.value == "exit") {
 				if (currentscope != ACCEPT_REJECT) {
 					RaiseCLIONError(303, "Cannot call exit() outisde an accept or reject state.", args[0][0].line);
+					// there's no reason we can't call exit() outside accept/reject, it's just a feature of the language. makes it feel
+					// more natural to have a formally defined end to an FSM.
 				}
 				else {
 					_text += "\n\tpush " + args[0][0].value + "\n\tcall _exit";
+					foundtransition = true;		// this is a transition, just one to end the program!
 				}
 			}
 		}
 		else if (t0.type == KEYWORD) {
 
+			// GLOBAL
 			if (t0.value == "global") {		// we are creating either a global variable or a global constant
 
 				if (statement[0] == Token(KEYWORD, "const", 0)) { // global const int x = 10;
@@ -729,10 +731,12 @@ __ret__:
 				}
 			}
 			
+			// CONST
 			else if (t0.value == "const"){
 				RaiseCLIONError(1234132412, "scopes are not supported yet. Try defining as global const.");
 			}
 			
+			// ENTRYPOINT, STATE, ACCEPT & REJECT
 			else if (t0.value == "entrypoint"  || t0.value == "reject" || t0.value == "accept" || t0.value == "state") {
 				if (t0.value == "accept" || t0.value == "reject")
 					currentscope = ACCEPT_REJECT;
@@ -756,6 +760,7 @@ __ret__:
 				AddState(statement[0], (t0.value == "entrypoint"));
 			}
 		
+			// TRANSITION
 			else if (t0.value == "transition") {
 				foundtransition = true;
 
@@ -883,6 +888,7 @@ __ret__:
 			_text += "\n\tjmp __ret__\n";
 		}
 
+		// VARIABLE REASSIGNMENT
 		else if (t0.type == RAW_TOKEN && MapSafeGet(GlobalVariables, t0.value, RAW_TOKEN) != RAW_TOKEN) {
 			// we are reassigning a variable
 			std::cout << "Reassigning value of: " << t0.value << std::endl;
@@ -896,9 +902,20 @@ __ret__:
 
 			AssignmentType type = ParseVariableReassignment(statement);
 			TokenType toktype = MapSafeGet(GlobalVariables, t0.value, RAW_TOKEN);
-			std::cout << magic_enum::enum_name(type) << "\n";
 
-			
+			// there won't be a RHS for -- or ++ so we skip if we are using this.
+			if (type != A_DEC && type != A_INC && toktype != GetExpressionReturnType(statement)) {
+				std::cout << "ERROR!\n";
+				std::string errormsg = "Cannot assign type: ";
+				errormsg += magic_enum::enum_name(GetExpressionReturnType(statement));
+				errormsg += " to variable " + t0.value + " (of type ";
+				errormsg += magic_enum::enum_name(toktype);
+				errormsg += ").";
+				RaiseCLIONError(21421, errormsg, t0.line);
+
+				return;
+			}
+
 			if (toktype == INT_LITERAL) {
 				if (type == A_DEC) {
 					_text += "\n\tmov eax, [__cl__intvar__" + t0.value + "]";
@@ -921,9 +938,56 @@ __ret__:
 			else if (toktype == FLOAT_LITERAL) {
 
 			}
-
-
 		}
+
+		else if (t0 == Token(RAW_TOKEN, "@@ENDSCOPE@@", 0)) {
+			if (!foundtransition) {
+				RaiseCLIONError(21432, "End of scope without transition.", t0.line);
+			}
+			else {
+				foundtransition = false;
+				/*
+				at the end of a state, we add a line to jump to the runtime error "overran state".This stops
+				us from running out the end of one state and into another one. for example:
+					global int x=2;
+					state s {
+						transition main when x > 3;		// state contains a transition so no syntax error
+					};									// but our state transition will never occur
+					entrypoint main {
+						println(x);
+						transition s;
+					}
+
+				We would expect the following to occur here:
+					2 written to console
+					infinite loop in s as x is never > 3
+
+				But what actually happens is:
+					2 written to console forever.
+
+				Why? Well looking at the assembly?
+
+				__cl__state_s:
+					push dword [__cl__intvar__x]
+					pop eax
+					mov ebx, 3
+					cmp eax, ebx
+					jg __cl__state_main
+
+				__cl__state_main:
+					push dword [__cl__intvar__x]
+					push fmt_int_nl
+					call _printf
+					add esp, 8
+					jmp __cl__state_s
+
+				So what's actually happening is we're overruning __cl__stat_s into __cl__state_main. To prevent this, we
+				raise a runtime error if we ever get to the very end of a state without transitioning.
+				*/
+				_text += "\n\tjmp __cl__ert_overrun__\n";
+			}
+		}
+
 		else {
 			std::string errormsg = "Unexpected start of statement";
 			errormsg += t0;
@@ -931,5 +995,3 @@ __ret__:
 		}
 	}
 };
-
-#pragma endregion PUBLIC

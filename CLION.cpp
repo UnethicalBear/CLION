@@ -127,10 +127,10 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 						RaiseCLIONError(214582, "closed } was never opened", i + 1);
 						return {};
 					}
-					IsGlobalScope = true;
 					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
 					std::string tmp = std::string(1, c);
 					CreateToken(tmp, output, IsGlobalScope, ScopeCounter, i + 1);
+					IsGlobalScope = true;
 				}
 
 				else if (c == '(' || c == ')' || c == ';' || c == '+' || c == '-' || c == '/' || c == '*' || c == ',') {
@@ -172,7 +172,18 @@ static std::vector<std::vector<Token>> SeperateStatments(std::vector<Token>& Lex
 	std::vector<Token> tmp;
 
 	for (Token& t : LexedContents) {
-		if (t.type == SEMICOLON || t.type == L_BRACE || t.type == R_BRACE) {
+		if (t.type == SEMICOLON || t.type == L_BRACE ){
+			output.push_back(tmp);
+			tmp = {};
+		}
+		else if (t.type == R_BRACE) {
+			output.push_back(tmp);
+			tmp = { Token(
+				RAW_TOKEN,
+				"@@ENDSCOPE@@",
+				t.line,
+				t.scope
+			) };
 			output.push_back(tmp);
 			tmp = {};
 		}
