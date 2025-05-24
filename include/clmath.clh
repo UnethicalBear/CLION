@@ -1,0 +1,26 @@
+#define CLMATH
+
+#ifndef bool
+#define bool int
+#endif
+
+#ifdef win32
+#link CLMATHw32
+#endif
+#ifdef win64
+#link CLMATHw64
+#endif
+#ifdef elf32
+#link CLMATHe32
+#endif
+#ifdef elf64
+#link CLMATHe64
+#endif
+
+#extern math_sqrtf  bufferinto float float          // square root a float into a float
+#extern math_sqrtfi bufferinto float int            // square root an int into a float
+#extern math_sqrtii bufferinto int int              // square root an into into an int
+
+#ifdef bool
+#undef bool
+#endif

@@ -1,0 +1,39 @@
+#define CLSTRF
+
+#define TEMP1
+
+#include <clmath>
+
+#define TEMP2
+
+#ifndef bool
+#define bool int
+#endif
+
+#ifdef win32
+#link CSTRFw32
+#endif
+#ifdef win64
+#link CSTRF w64
+#endif
+#ifdef elf32
+#link CSTRFe32
+#endif
+#ifdef elf64
+#link CSTRFe64
+#endif
+
+#extern strf_append string string
+#extern strf_find bufferinto int string string
+#extern strf_count bufferinto int string string
+#extern strf_replace string string string
+#extern strf_isdigit bufferinto bool string
+#extern strf_isalpha bufferinto bool string
+#extern strf_isint bufferinto bool string
+#extern strf_toint bufferinto int string
+#extern strf_isfloat bufferinto bool string
+#extern strf_tofloat bufferinto float string
+
+#ifdef bool
+#undef bool
+#endif
