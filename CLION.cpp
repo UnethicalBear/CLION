@@ -7,6 +7,7 @@
 
 #include "AssemblyWriter.h"
 #include "CLIONStrings.h"
+#include "Preprocessor.h"
 
 #include "magic_enum/magic_enum.hpp"
 
@@ -244,6 +245,19 @@ static void AssembleAndRun(bool run, bool savetemps) {
 }
 
 int main(int argc, char**argv){
+	auto x = ResolveIncludes(SplitLines("test2.cl"));
+
+	std::ofstream tempFileWriter("test.clstripped");
+
+	for (auto& y : x) {
+		tempFileWriter << y << "\n";
+	}
+	tempFileWriter.close();
+
+	return 0;
+
+
+
 	if (argc < 2) {
 		RaiseCLIONError(1, "Run clion --help for instructions.");
 	}
@@ -353,6 +367,9 @@ int main(int argc, char**argv){
 			contents += current;
 		}
 		prev = current;
+	}
+	if (IsMultiLineComment) {
+		RaiseCLIONError(107, "Opened /* was never closed");
 	}
 
 	std::vector<Token> FileTokens = LexFile(lines);

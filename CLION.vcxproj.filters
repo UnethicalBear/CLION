@@ -41,6 +41,9 @@
     <ClInclude Include="CLIONStrings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Preprocessor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="test.cl">
@@ -50,6 +53,12 @@
       <Filter>Resource Files</Filter>
     </None>
     <None Include="out\out.asm">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="test2.cl">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="test.clstripped">
       <Filter>Resource Files</Filter>
     </None>
   </ItemGroup>

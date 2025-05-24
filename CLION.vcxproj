@@ -132,6 +132,7 @@
     <ClCompile Include="CLION.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Preprocessor.h" />
     <ClInclude Include="AssemblyWriter.h" />
     <ClInclude Include="CLIONCommon.h" />
     <ClInclude Include="CLIONMath.h" />
@@ -144,6 +145,8 @@
     <None Include="out\out.asm" />
     <None Include="test.asm" />
     <None Include="test.cl" />
+    <None Include="test.clstripped" />
+    <None Include="test2.cl" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -36,6 +36,15 @@ TokenType CheckExprReturn(TokenType& lv, TokenType& rv, std::string& oper) {
 	else if ((lv == STR_LITERAL && rv != STR_LITERAL) || (rv == STR_LITERAL && lv != STR_LITERAL)) {
 		RaiseCLIONError(3, "Could not operate on string literal");
 	}
+	else if (lv == STR_LITERAL && rv == STR_LITERAL) {
+		if (oper != "+") {
+			std::string errormsg = "Could not use " + oper + " on string literal.";
+			RaiseCLIONError(3, errormsg);
+		}
+		else {
+			return STR_LITERAL;
+		}
+	}
 
 	else if (lv == INT_LITERAL && rv == INT_LITERAL) {
 		if (oper == "/")
