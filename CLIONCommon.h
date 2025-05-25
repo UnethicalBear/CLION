@@ -81,6 +81,9 @@ struct CompilerInfo {
 	std::map <std::string, CLION_Extern> ExternFunctions;
 	bool strict = false;
 
+	std::string CompilerIncludeFolder;
+	std::string SourceFolder;
+
 };
 
 void RaiseCLIONError(int code, std::string& message, int line=0) {

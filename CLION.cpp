@@ -8,6 +8,7 @@
 #include "AssemblyWriter.h"
 #include "CLIONStrings.h"
 #include "Preprocessor.h"
+#include "WinUtil.h"
 
 #include "magic_enum/magic_enum.hpp"
 
@@ -339,9 +340,36 @@ int main(int argc, char**argv){
 	}
 
 	CompilerInfo cinfo;
+
+	cinfo.CompilerIncludeFolder = GetExecutablePath() + "/include/";
+	cinfo.SourceFolder = GetDirectory(cmd.inputfile);
+
+
+	if (cmd.target == win32) {
+		cinfo.Macros.insert({ "_WIN32", "" });
+		cinfo.Macros.insert({ "_WIN", "" });
+		cinfo.Macros.insert({ "_x32", "" });
+	} 
+	else if (cmd.target == win64) {
+		cinfo.Macros.insert({ "_WIN64", "" });
+		cinfo.Macros.insert({ "_WIN", "" });
+		cinfo.Macros.insert({ "_x64", "" });
+	}
+	else if (cmd.target == elf32) {
+		cinfo.Macros.insert({ "_ELF32", "" });
+		cinfo.Macros.insert({ "_ELF", "" });
+		cinfo.Macros.insert({ "_x32", "" });
+	}
+	else if (cmd.target == elf64) {
+		cinfo.Macros.insert({ "_ELF64", "" });
+		cinfo.Macros.insert({ "_ELF", "" });
+		cinfo.Macros.insert({ "_x64", "" });
+	}
+
+
 	auto lines = PreProcess(SplitLines(cmd.inputfile), cinfo);
 
-	std::ofstream tempFileWriter(cmd.inputfile + ".cltmp");
+	std::ofstream tempFileWriter("out/" + cmd.inputfile + ".cltmp");
 
 	for (auto& y : lines) {
 		tempFileWriter << y << "\n";

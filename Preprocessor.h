@@ -7,6 +7,7 @@
 #include <iostream>
 #include <vector>
 #include <map>
+#include "WinUtil.h"
 
 static bool FileExists(std::string path) {
 	std::ifstream f(path);
@@ -32,7 +33,7 @@ static std::vector<std::string> SplitLine(std::string& s) {
 	std::string tmp;
 	bool isString = false;
 
-	std::string input = s + " "; // Safe copy with trailing space
+	std::string input = s /*+" "*/; 
 	const std::string delimiters = "=()+-*/{};,";
 
 	for (size_t i = 0; i < input.size(); ++i) {
@@ -104,6 +105,10 @@ static std::vector<std::string> SplitLine(std::string& s) {
 		}
 	}
 
+	if (tmp.size()) {
+		out.push_back(tmp);
+	}
+
 	return out;
 }
 
@@ -156,6 +161,9 @@ inline std::vector<std::string> SplitLines(std::string FilePath) {
 		RaiseCLIONError(107, "Opened /* was never closed");
 	}
 
+	if (contents.size()) {
+		lines.push_back(contents);
+	}
 
 	return lines;
 }
@@ -207,19 +215,26 @@ inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents
 				}
 
 				// step 1: check the clion isntall location include folder
-				std::string includePath = "./include/" + contents[1];
+				std::string includePath = cinfo.CompilerIncludeFolder + contents[1];
 
-				if (FileExists("./include/" + contents[1])) {
-					std::ifstream filereader(includePath);
+				std::cout << "checking: " << includePath << "\n";
 
-					std::string content((std::istreambuf_iterator<char>(filereader)), (std::istreambuf_iterator<char>()));
-
+				if (FileExists(includePath)) {
 					auto NewFileLines = PreProcess(SplitLines(includePath), cinfo);
-
 					outlines.insert(outlines.end(), NewFileLines.begin(), NewFileLines.end());
 				}
 				else {
-					std::cout << "now time to look in source folder.\n";
+					std::string includePath = cinfo.SourceFolder + contents[1];
+
+					if (FileExists(includePath)) {
+						auto NewFileLines = PreProcess(SplitLines(includePath), cinfo);
+						outlines.insert(outlines.end(), NewFileLines.begin(), NewFileLines.end());
+					}
+					else {
+						std::string errmsg = "Include path: \"";
+						errmsg += contents[1] + "\" is not present in system include folder or source folder.";
+						RaiseCLIONError(21321, errmsg, lineNo);
+					}
 				}
 			}
 		}
