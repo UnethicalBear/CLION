@@ -891,9 +891,10 @@ __ret__:
 		// VARIABLE REASSIGNMENT
 		else if (t0.type == RAW_TOKEN && MapSafeGet(GlobalVariables, t0.value, RAW_TOKEN) != RAW_TOKEN) {
 			// we are reassigning a variable
-			std::cout << "Reassigning value of: " << t0.value << std::endl;
+			//std::cout << "Reassigning value of: " << t0.value << std::endl;
 
-			if (statement.size() < 2) {
+			// minimum is x-- or x++ so 2 tokens, but we got rid of the first so the statement vecotr cannot be empty.
+			if (statement.empty()) {
 				std::string msg = "Unexpected statement: ";
 				msg += t0;
 				RaiseCLIONError(2145483219, msg, t0.line);

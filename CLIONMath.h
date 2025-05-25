@@ -408,7 +408,7 @@ std::string StrEvaluateRPNTokenString(std::vector<Token>& TokenisedInput) {
 			RPNStack.push(b + a);
 		}
 		else {
-			RaiseCLIONError(994672, "Cannot perform operation on 2 strings", top.line);
+			RaiseCLIONError(204, "Cannot perform operation on 2 strings", top.line);
 		}
 	}
 
