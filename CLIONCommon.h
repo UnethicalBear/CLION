@@ -3,12 +3,9 @@
 #ifndef CLION_COMMON_H
 #define CLION_COMMON_H
 
-#include <algorithm>
 #include <string>
-#include <stdexcept>
 #include <sstream>
 #include <set>
-#include <algorithm>
 #include <iterator>
 
 struct CommandLineArguments {
@@ -33,6 +30,48 @@ struct CommandLineArguments {
 	}
 };
 
+struct CLION_Extern {
+	std::vector<TokenType> signature;
+	bool bufferinto;
+
+	CLION_Extern() {
+		signature = {};
+		bufferinto = false;
+	}
+	CLION_Extern(std::vector<TokenType> signature, bool bufferinto) : signature(signature), bufferinto(bufferinto){}
+
+	friend std::ostream& operator<<(std::ostream& os, const CLION_Extern& c) {
+		os << std::string(c);
+		return os;
+	}
+
+	operator std::string() const {
+		std::string str = "";
+		str += "BI? ";
+		str += (bufferinto ? "true " : "false ");
+		str += "{";
+
+		for (auto& x : signature) {
+			str += magic_enum::enum_name(x);
+			str += ",";
+		}
+		if (str.size())
+			str.pop_back();
+
+		str += "}";
+
+		return str;
+	}
+};
+
+
+struct CompilerInfo {
+	std::map<std::string, std::string> CompilerPragmas;
+	std::vector<std::string> CompilerLibLink;
+	std::map <std::string, CLION_Extern> ExternFunctions;
+	bool strict = false;
+
+};
 
 void RaiseCLIONError(int code, std::string& message, int line=0) {
 	if (line)
@@ -57,13 +96,13 @@ int CountCharOccurance(std::string& str, char target) {
 }
 
 bool IsValidFloatingPoint(std::string& str) {
+	if (str.empty()) return false;
 	if (CountCharOccurance(str, '.') != 1) {
 		return false; // we are only counting abc.xyz as abc will be treated as an integer
 	}
-	bool founddec = false;
-	if (str.empty()) return false;
-
 	if (!isdigit(str[0])) return false;
+	
+	bool founddec = false;
 
 	for (char& c : str) {
 		if (!isdigit(c)) {

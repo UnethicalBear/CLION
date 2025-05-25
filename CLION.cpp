@@ -1,9 +1,9 @@
-#include <iostream>
+#include <exception>
 #include <fstream>
+#include <iostream>
+#include <map>
 #include <string>
 #include <vector>
-#include <exception>
-#include <map>
 
 #include "AssemblyWriter.h"
 #include "CLIONStrings.h"
@@ -245,14 +245,20 @@ static void AssembleAndRun(bool run, bool savetemps) {
 }
 
 int main(int argc, char**argv){
-	auto x = ResolveIncludes(SplitLines("test2.cl"));
+	CompilerInfo cinfo;
+	auto x = PreProcess(SplitLines("test2.cl"), cinfo);
 
 	std::ofstream tempFileWriter("test.clstripped");
 
 	for (auto& y : x) {
 		tempFileWriter << y << "\n";
 	}
+
 	tempFileWriter.close();
+
+	for (auto& ex : cinfo.ExternFunctions) {
+		std::cout << "EXTERN: " << ex.first << " = " << ex.second << "\n";
+	}
 
 	return 0;
 

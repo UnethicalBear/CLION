@@ -9,13 +9,12 @@
 #include <vector>
 #include <map>
 
-#pragma region STATIC FUNCTIONS
 static bool FileExists(std::string path) {
 	std::ifstream f(path);
 	return f.good();
 }
 
-static std::vector<std::string> SplitLineBySpace(std::string s) {
+static std::vector<std::string> SplitLineBySpace(std::string &s) {
 	std::stringstream ss(s);
 	std::string _s;
 
@@ -79,6 +78,22 @@ static std::vector<std::string> SplitLine(std::string& s) {
 				out.push_back(tmp);
 				tmp.clear();
 			}
+
+			if (i > 0) {
+				//std::cout << "TEST: " << input[i - 1] << "|" << current << "\n";
+
+				char prev = input[i - 1];
+
+				if (current == '=' && prev == '>' || prev == '<' || prev == '=' || prev == '!') {
+					// this is actually a comparator not an equals
+					if (out.size()) {
+						out.pop_back();
+					}
+					out.push_back(std::string(1, prev) + std::string(1, current));
+					continue;
+				}
+			}
+
 			out.push_back(std::string(1, current));
 		}
 
@@ -90,8 +105,6 @@ static std::vector<std::string> SplitLine(std::string& s) {
 
 	return out;
 }
-
-#pragma endregion
 
 inline std::vector<std::string> SplitLines(std::string FilePath) {
 	std::ifstream InputFile(FilePath);
@@ -146,8 +159,8 @@ inline std::vector<std::string> SplitLines(std::string FilePath) {
 	return lines;
 }
 
-// This function manages the #include and #define directive
-inline std::vector<std::string> ResolveIncludes(std::vector<std::string> filecontents) {
+// This function manages all the # directives and also pads every token to a space apart to make lexing easier. Warning! This function is NOT efficient.
+inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents, CompilerInfo &cinfo) {
 	std::vector<std::string> outlines;
 	std::map<std::string, std::string> Macros;
 
@@ -194,17 +207,14 @@ inline std::vector<std::string> ResolveIncludes(std::vector<std::string> filecon
 				}
 
 				// step 1: check the clion isntall location include folder
-				std::cout << "checking for: ./include/" + contents[1] << "\n";
 				std::string includePath = "./include/" + contents[1];
 
 				if (FileExists("./include/" + contents[1])) {
-					std::cout << "present in cl include folder!\n";
-
 					std::ifstream filereader(includePath);
 
 					std::string content((std::istreambuf_iterator<char>(filereader)), (std::istreambuf_iterator<char>()));
 
-					auto NewFileLines = ResolveIncludes(SplitLines(includePath));
+					auto NewFileLines = PreProcess(SplitLines(includePath), cinfo);
 
 					outlines.insert(outlines.end(), NewFileLines.begin(), NewFileLines.end());
 				}
@@ -275,7 +285,91 @@ inline std::vector<std::string> ResolveIncludes(std::vector<std::string> filecon
 
 			ifdef_started = true;
 		}
+		else if (contents[0] == "#link") {
+			cinfo.CompilerLibLink.emplace_back(contents[1]);
+		}
+		else if (contents[0] == "#extern") {
+			if (contents.size() < 2) {
+				std::cout << "ERROR!!!! " << line << std::endl;
+				return {};
+			}
+
+			// #extern abc
+			else if (contents.size() == 2) {
+				cinfo.ExternFunctions.insert({ contents[1], CLION_Extern()});
+			}
+
+			// #extern abc <bufferinto?> ___ ___ ___...
+			else {
+				CLION_Extern CLextern;
+				std::string name = contents[1];
+
+				if (contents[2] == "bufferinto") {
+					CLextern.bufferinto = true;
+					contents.erase(contents.begin(), contents.begin() + 3);
+
+				}
+				else {
+					contents.erase(contents.begin(), contents.begin() + 2);
+				}
+
+
+				std::map<std::string, TokenType> TokTypeLookup = {
+						{"int", INT_LITERAL},
+						{"float", FLOAT_LITERAL},
+						{"string", STR_LITERAL},
+						{"bool", INT_LITERAL}
+				};
+				while (contents.size()) {
+					TokenType tt = MapSafeGet(TokTypeLookup, contents[0], RAW_TOKEN);
+
+					if (tt == RAW_TOKEN) {
+						std::cout << contents[0] << "\n";
+						RaiseCLIONError(124133, "Unsupported extern type ", lineNo);
+					}
+
+					CLextern.signature.push_back(
+						tt
+					);
+
+					contents.erase(contents.begin());
+				}
+
+				cinfo.ExternFunctions.insert({ name, CLextern });
+			}
+		}
+		else if (contents[0] == "#pragma"){
+			if (contents[1] == "warning") {
+				contents.erase(contents.begin(), contents.begin() + 2);
+
+				std::cout << "CLION: WARNING: ";
+
+				while (contents.size()) {
+					std::cout << contents[0] << " ";
+					contents.erase(contents.begin());
+				}
+				std::cout << std::endl;
+
+				if (cinfo.strict) {
+					RaiseCLIONError(231123, "STRICT COMPILATION ENABLED: WARNING TREATED AS ERROR", lineNo);
+					return {};
+				}
+			}
+			else if (contents[1] == "message") {
+				contents.erase(contents.begin(), contents.begin() + 2);
+				
+				while (contents.size()) {
+					std::cout << contents[0] << " ";
+					contents.erase(contents.begin());
+				}
+			}
+		}
 		else {
+			if (line.find('#') != std::string::npos) {
+				RaiseCLIONError(4839034839, "Cannot have a '#' outside of a preprocessor declaration");
+				return {};
+			}
+			
 			// quickly check for macros
 			int i = 0;
 			std::string _line;
@@ -295,11 +389,6 @@ inline std::vector<std::string> ResolveIncludes(std::vector<std::string> filecon
 		}
 	}
 	return outlines;
-}
-
-
-inline std::vector<std::string> ResolveMacros(std::vector<std::string> filecontents) {
-	return {};
 }
 
 #endif // !CLION_PREPROCESSOR
