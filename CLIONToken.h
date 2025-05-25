@@ -22,6 +22,7 @@ enum TokenType {
 
 	B_OPERATOR,
 	M_OPERATOR,	// maths operators (/*+-)
+	R_OPERATOR, // reassignment operators (++, --, +=, -=, /=, *=)
 
 	TYPEID
 };
@@ -108,4 +109,12 @@ std::unordered_map<std::string, TokenType> LexerLookupTable = {
 	{"/", M_OPERATOR},
 	{"-", M_OPERATOR},
 	{"*", M_OPERATOR},
+
+	{"++", R_OPERATOR},
+	{"--", R_OPERATOR},
+	
+	{"*=", R_OPERATOR},
+	{"+=", R_OPERATOR},
+	{"/=", R_OPERATOR},
+	{"-=", R_OPERATOR}
 };

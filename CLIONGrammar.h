@@ -249,7 +249,7 @@ AssignmentType ParseVariableReassignment(std::vector<Token>& statement) {
 
 	// the second token can be:
 	//		- (if prev was -), + (if prev was +), = (if prev was /, -, *, +) or the start of the expression
-	
+
 	// this function does trim the expression.
 
 	// The statement must, at a minumum be 2 tokens long. We know that the statement is to get to this function call.
@@ -269,31 +269,24 @@ AssignmentType ParseVariableReassignment(std::vector<Token>& statement) {
 			return A_EQUALS;
 		}
 	}
-	else if (statement[0].type == M_OPERATOR) {
-		if (statement[1].type == EQUALS) {
-			statement.erase(statement.begin() + 1);	// remove first 2 tokens
-			
-			if (statement[0].value == "/") {
-				return A_DIV;
-			}
-			if (statement[0].value == "*") {
-				return A_MUL;
-			}
-			if (statement[0].value == "+") {
-				return A_ADD;
-			}
-			else {
-				return A_SUB;
-			}
-		}
-		else if ((statement[0] == Token(M_OPERATOR, "+",0) && (statement[1] == Token(M_OPERATOR, "+", 0)))){
+	else if (statement[0].type == R_OPERATOR) {
+		if (statement[0].value == "++") {
 			return A_INC;
-		}
-		else if ((statement[0] == Token(M_OPERATOR, "-", 0) && (statement[1] == Token(M_OPERATOR, "-", 0)))) {
+		} 
+		else if (statement[0].value == "--") {
 			return A_DEC;
 		}
-		else {
-			RaiseCLIONError(24532, "Cannot perform mathematical operation in assignment.", statement[0].line);
+		else if (statement[0].value == "+=") {
+			return A_ADD;
+		}
+		else if (statement[0].value == "*=") {
+			return A_MUL;
+		}
+		else if (statement[0].value == "-=") {
+			return A_SUB;
+		}
+		else if (statement[0].value == "/=") {
+			return A_DIV;
 		}
 	}
 }

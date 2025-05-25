@@ -8,7 +8,16 @@
 #include <set>
 #include <iterator>
 
+enum CompilerTarget {
+	win32,
+	win64,
+	elf32,
+	elf64
+};
+
 struct CommandLineArguments {
+	CompilerTarget target;
+
 	std::string inputfile;
 	std::string outputfile;
 
@@ -66,6 +75,7 @@ struct CLION_Extern {
 
 
 struct CompilerInfo {
+	std::map<std::string, std::string> Macros;
 	std::map<std::string, std::string> CompilerPragmas;
 	std::vector<std::string> CompilerLibLink;
 	std::map <std::string, CLION_Extern> ExternFunctions;

@@ -35,7 +35,7 @@ static void CreateToken(std::string &contents, std::vector<Token> &output, bool 
 
 		if (tokType != RAW_TOKEN) { // raw token means variable or something without a builtin definiton
 			if (tokType == FUNCTION && IsGlobalScope) {
-				RaiseCLIONError(214564324, "Function calls are not allowed outside a state or signal", line);
+				RaiseCLIONError(305, "Function calls are not allowed outside a state or signal", line);
 				return;
 			}
 			else {
@@ -85,10 +85,8 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 				}
 
 				else if (
-					c == '�' ||
 					c == '`' ||
 					c == '¦' ||
-					//c == '�' ||
 					c == '$' ||
 					c == '^' ||
 					c == ']' ||
@@ -112,7 +110,7 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 
 				else if (c == '{') {
 					if (!IsGlobalScope) {
-						RaiseCLIONError(214582, "CLION doesn't allow embedded scopes.", i + 1);
+						RaiseCLIONError(306, "CLION doesn't allow embedded scopes.", i + 1);
 						return {};
 					}
 					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
@@ -125,7 +123,7 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 
 				else if (c == '}') {
 					if (IsGlobalScope) {
-						RaiseCLIONError(214582, "closed } was never opened", i + 1);
+						RaiseCLIONError(105, "closed } was never opened", i + 1);
 						return {};
 					}
 					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
@@ -134,6 +132,7 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					IsGlobalScope = true;
 				}
 
+				/*
 				else if (c == '(' || c == ')' || c == ';' || c == '+' || c == '-' || c == '/' || c == '*' || c == ',') {
 					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
 					std::string tmp = std::string(1, c);
@@ -152,11 +151,16 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					(!isalnum(prev) and prev != '_') && isalnum(c)
 					
 					) {
+
 					// switch from a number to a non-number e.g. x==1
 					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
 					tmpBuffer += c;
 				}
 				else if (c != '\t' && c != ' ' && c != '\n') {
+					tmpBuffer += c;
+				}
+				*/
+				else {
 					tmpBuffer += c;
 				}
 			}
@@ -245,25 +249,6 @@ static void AssembleAndRun(bool run, bool savetemps) {
 }
 
 int main(int argc, char**argv){
-	CompilerInfo cinfo;
-	auto x = PreProcess(SplitLines("test2.cl"), cinfo);
-
-	std::ofstream tempFileWriter("test.clstripped");
-
-	for (auto& y : x) {
-		tempFileWriter << y << "\n";
-	}
-
-	tempFileWriter.close();
-
-	for (auto& ex : cinfo.ExternFunctions) {
-		std::cout << "EXTERN: " << ex.first << " = " << ex.second << "\n";
-	}
-
-	return 0;
-
-
-
 	if (argc < 2) {
 		RaiseCLIONError(1, "Run clion --help for instructions.");
 	}
@@ -291,13 +276,34 @@ int main(int argc, char**argv){
 		else if (*i == "-ts" || *i == "--tempsave") {
 			cmd.savetemps = 1;
 		}
+		else if (*i == "-f" || *i == "--format") {
+			std::string target = *++i;
+
+			std::map<std::string, CompilerTarget> lookup = {
+				{"win32", win32},
+				{"win64", win64},
+				{"elf32", elf32},
+				{"elf64", elf64}
+			};
+
+			auto value = MapSafeGet(lookup, target, -1);
+			if (value == -1){
+				std::string err = "Invalid compiler target: " + target;
+				RaiseCLIONError(8, err);
+			}
+			cmd.target = (CompilerTarget)value;
+		}
 	}
 
 	if (!cmd.inputfile.size() || !cmd.outputfile.size()) {
 		RaiseCLIONError(1, "No file specified. run clion --help for instructions.");
 	}
+	if (cmd.target < 0 || cmd.target > 3) {
+		// no target assigned so default to strange magic value
+		RaiseCLIONError(8, "No executable format specified. run clion --help for instructions.");
 
-	std::cout << cmd << std::endl;
+	}
+	//std::cout << cmd << std::endl;
 
 	/*
 		--help / -h							output help / information
@@ -325,69 +331,40 @@ int main(int argc, char**argv){
 		clion.exe -o app -s -ts -su app.cl
 	*/
 
+
+
+	std::ifstream InputFile(cmd.inputfile);
+	if (!InputFile) {
+		RaiseCLIONError(1, "Could not open input file");
+	}
+
+	CompilerInfo cinfo;
+	auto lines = PreProcess(SplitLines(cmd.inputfile), cinfo);
+
+	std::ofstream tempFileWriter(cmd.inputfile + ".cltmp");
+
+	for (auto& y : lines) {
+		tempFileWriter << y << "\n";
+	}
+
+	tempFileWriter.close();
+
+	/*for (auto& ex : cinfo.ExternFunctions) {
+			std::cout << "EXTERN: " << ex.first << " = " << ex.second << "\n";
+	}*/
+
 	AssemblyWriter AssemblyHandler;
 	AssemblyHandler.Begin("out/out.asm");
 
-	std::ifstream InputFile(cmd.inputfile);
-
-	char prev = ' ';
-	char current;
-
-	bool IsComment = false;
-	bool IsMultiLineComment = false;
-
-	std::string contents = "";
-	std::vector<std::string> lines;
-
-	if (!InputFile) {
-		RaiseCLIONError(1, "Could not open test.cl");
-		return 1;
-	}
-	std::cout << "================================Lexing================================" << std::endl;
-
-	while (InputFile.get(current)) {
-		if (current == '\n') {
-			lines.emplace_back(contents);
-			contents = "";
-
-			if (IsComment) {
-				IsComment = false;
-			}
-		}
-		else if (prev == '*' && current == '/') { // end of multiline comment {
-			IsMultiLineComment = false;
-		}
-		else if (IsComment || IsMultiLineComment) {
-			// if these are at the top, comments can never be closed.
-			// stop anything happening as this is a comment
-		}
-		else if (prev == '/' && current == '/') {	// start of // comment
-			IsComment = true;
-			contents.pop_back(); // get rid of the previous character as it was actually a comment!
-		}
-		else if (prev == '/' && current == '*') {	// start of /* comment
-			IsMultiLineComment = true;
-			contents.pop_back(); // get rid of the previous character as it was actually a comment!
-		}
-		else {
-			contents += current;
-		}
-		prev = current;
-	}
-	if (IsMultiLineComment) {
-		RaiseCLIONError(107, "Opened /* was never closed");
-	}
-
 	std::vector<Token> FileTokens = LexFile(lines);
-
-	// all statements are seperated by a semicolon, except for scopes which are started with a { and ended by a }.
 
 	for (auto& y : FileTokens) {
 		std::cout << y << std::endl;
 	}
 
 	std::cout << "================================Parsing=================================" << std::endl;
-
+	
+	// all statements are seperated by a semicolon, except for scopes which are started with a { and ended by a }.
 	std::vector<std::vector<Token>> Statements = SeperateStatments(FileTokens);
 	
 	Statements.push_back({Token(RAW_TOKEN, "@@exit@@", 0, 0)}); // this is a magic token that lets the parser know its time to finish.

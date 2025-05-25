@@ -5,7 +5,6 @@
 #include <string>
 #include <fstream>
 #include <iostream>
-#include <sstream>
 #include <vector>
 #include <map>
 
@@ -80,15 +79,17 @@ static std::vector<std::string> SplitLine(std::string& s) {
 			}
 
 			if (i > 0) {
-				//std::cout << "TEST: " << input[i - 1] << "|" << current << "\n";
-
 				char prev = input[i - 1];
 
-				if (current == '=' && prev == '>' || prev == '<' || prev == '=' || prev == '!') {
-					// this is actually a comparator not an equals
+				// this manages the *= style "reassignment operators", the == style comparators and the -- or ++ operators
+				if (current == '=' && (prev == '>' || prev == '<' || prev == '=' || prev == '!' || prev == '*' || prev == '+' || prev == '-' || prev == '/')
+				|| ((current == '+' && prev == '+') || (current == '-' && prev == '-'))) {
+
+					// so get rid of the previous one as this isn't actually needed
 					if (out.size()) {
 						out.pop_back();
 					}
+					// and add our 2 long comparator
 					out.push_back(std::string(1, prev) + std::string(1, current));
 					continue;
 				}
@@ -162,7 +163,6 @@ inline std::vector<std::string> SplitLines(std::string FilePath) {
 // This function manages all the # directives and also pads every token to a space apart to make lexing easier. Warning! This function is NOT efficient.
 inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents, CompilerInfo &cinfo) {
 	std::vector<std::string> outlines;
-	std::map<std::string, std::string> Macros;
 
 	bool ifdef_skip = false;
 	bool ifdef_started = false;
@@ -185,7 +185,7 @@ inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents
 				ifdef_started = false;
 			}
 			else {
-				RaiseCLIONError(3473289, "#endif without #ifdef or #ifndef", lineNo);
+				RaiseCLIONError(401, "#endif without #ifdef or #ifndef", lineNo);
 				return {};
 			}
 			continue;
@@ -225,7 +225,7 @@ inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents
 		}
 		else if (contents[0] == "#define") {
 			if (contents.size() < 2) {
-				RaiseCLIONError(5348291, "Nothing to #define!");
+				RaiseCLIONError(403, "Invalid directive syntax: No macro name supplied to #define");
 			}
 
 			// #define<SPACE>target<SPACE>...
@@ -251,24 +251,24 @@ inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents
 				replacement = line.substr(secondSpace + 1);
 			}
 
-			Macros.insert({ test, replacement });
+			cinfo.Macros.insert({ test, replacement });
 
 		}
 		else if (contents[0] == "#undef") {
 			std::string target = contents[1];
 
-			auto it = Macros.find(target);
+			auto it = cinfo.Macros.find(target);
 
-			if (it != Macros.end()) {
-				Macros.erase(target);
+			if (it != cinfo.Macros.end()) {
+				cinfo.Macros.erase(target);
 			}
 		}
 		else if (contents[0] == "#ifdef") {
 			std::string check = contents[1];
 			
-			auto it = Macros.find(check);
+			auto it = cinfo.Macros.find(check);
 
-			if (it == Macros.end()) {
+			if (it == cinfo.Macros.end()) {
 				ifdef_skip = true; // this macro isn't defined so skip until #endif
 			}
 
@@ -277,9 +277,9 @@ inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents
 		else if (contents[0] == "#ifndef") {
 			std::string check = contents[1];
 
-			auto it = Macros.find(check);
+			auto it = cinfo.Macros.find(check);
 
-			if (it != Macros.end()) {
+			if (it != cinfo.Macros.end()) {
 				ifdef_skip = true; // this macro is defined so skip until #endif
 			}
 
@@ -325,7 +325,7 @@ inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents
 
 					if (tt == RAW_TOKEN) {
 						std::cout << contents[0] << "\n";
-						RaiseCLIONError(124133, "Unsupported extern type ", lineNo);
+						RaiseCLIONError(408, "Unsupported extern type declaration: ", lineNo);
 					}
 
 					CLextern.signature.push_back(
@@ -351,7 +351,7 @@ inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents
 				std::cout << std::endl;
 
 				if (cinfo.strict) {
-					RaiseCLIONError(231123, "STRICT COMPILATION ENABLED: WARNING TREATED AS ERROR", lineNo);
+					RaiseCLIONError(108, "STRICT COMPILATION ENABLED: WARNING TREATED AS ERROR", lineNo);
 					return {};
 				}
 			}
@@ -362,11 +362,12 @@ inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents
 					std::cout << contents[0] << " ";
 					contents.erase(contents.begin());
 				}
+				std::cout << "\n";
 			}
 		}
 		else {
 			if (line.find('#') != std::string::npos) {
-				RaiseCLIONError(4839034839, "Cannot have a '#' outside of a preprocessor declaration");
+				RaiseCLIONError(409, "Cannot have a '#' outside of a preprocessor declaration");
 				return {};
 			}
 			
@@ -374,10 +375,10 @@ inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents
 			int i = 0;
 			std::string _line;
 			for (auto& word : contents) {
-				auto it = Macros.find(word);
+				auto it = cinfo.Macros.find(word);
 
-				if (it != Macros.end()) {
-					_line += Macros[word];
+				if (it != cinfo.Macros.end()) {
+					_line += cinfo.Macros[word];
 				}
 				else {
 					_line += word;
@@ -388,6 +389,11 @@ inline std::vector<std::string> PreProcess(std::vector<std::string> filecontents
 			outlines.push_back(_line);
 		}
 	}
+
+	/*if (ifdef_started) {
+		RaiseCLIONError(431231, "#ifdef or #ifndef was started but never closed");
+	}*/
+
 	return outlines;
 }
 
