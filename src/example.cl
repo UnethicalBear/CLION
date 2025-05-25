@@ -17,8 +17,8 @@ accept my_state_2 {
 }
 
 entrypoint my_state_0 {
-x = read("enter 1 to continue: ")
+	x = read("enter 1 to continue: ")
 
-transition my_state_1 when x=1;	// transition to my_state_1 if condition is true
-transition my_state_0 when x!=1;      // loopback
+	transition my_state_1 when x=1;	// transition to my_state_1 if condition is true
+	transition my_state_0 when x!=1;      // loopback
 }

@@ -1,0 +1,5 @@
+accept test_state {
+    println("This is a test from another file.");
+
+    exit(0);
+}

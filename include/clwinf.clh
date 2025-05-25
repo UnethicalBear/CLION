@@ -1,26 +1,24 @@
 #define CLWINF
 
-#ifndef target_win
-#pragma warning Warning! CLION Windows Functions header (clwinf.h) has been included while not building for Windows. This header will not do anything, and Windows functions will not be defined.
+#ifndef _WIN
+#pragma warning "CLION Windows Functions header (clwinf.h) has been included while not building for Windows. This header will not do anything, and Windows functions will not be defined."
 #endif
 
-#ifdef win32
+#ifdef _WIN32
 #link CLWINFw32
 #endif
 
-#ifdef win64
+#ifdef _WIN64
 #link CLWINFw64
 #endif
 
-#ifdef target_win
+#ifdef _WIN
 
 // Sounds & Music
 #extern clwinf_PlayWav string
 #extern clwinf_PlayTone int int
 
 // GUIs
-
-// TODO
 
 // Error Handling
 #extern clwinf_RuntimeError int string
@@ -31,4 +29,4 @@
 #extern clwinf_ClipboardClear
 
 
-#endif
+#endif // !_WIN

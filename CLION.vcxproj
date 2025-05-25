@@ -70,6 +70,9 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <OutDir>$(SolutionDir)\</OutDir>
+  </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
@@ -130,6 +133,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="CLION.cpp" />
+    <ClCompile Include="WinUtil.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Preprocessor.h" />
@@ -140,12 +144,12 @@
     <ClInclude Include="CLIONStrings.h" />
     <ClInclude Include="CLIONToken.h" />
     <ClInclude Include="CLIONWinNASM.h" />
+    <ClInclude Include="WinUtil.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="out\out.asm" />
     <None Include="test.asm" />
     <None Include="test.cl" />
-    <None Include="test.clstripped" />
     <None Include="test2.cl" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

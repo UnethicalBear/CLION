@@ -18,6 +18,9 @@
     <ClCompile Include="CLION.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="WinUtil.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="CLIONMath.h">
@@ -44,6 +47,9 @@
     <ClInclude Include="Preprocessor.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="WinUtil.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="test.cl">
@@ -56,9 +62,6 @@
       <Filter>Resource Files</Filter>
     </None>
     <None Include="test2.cl">
-      <Filter>Resource Files</Filter>
-    </None>
-    <None Include="test.clstripped">
       <Filter>Resource Files</Filter>
     </None>
   </ItemGroup>
