@@ -52,16 +52,19 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <None Include="test.cl">
-      <Filter>Resource Files</Filter>
-    </None>
-    <None Include="test.asm">
-      <Filter>Resource Files</Filter>
-    </None>
     <None Include="out\out.asm">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="test2.cl">
+    <None Include="src\example.cl">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="src\test.cl">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="src\test.clh">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="src\test2.cl">
       <Filter>Resource Files</Filter>
     </None>
   </ItemGroup>

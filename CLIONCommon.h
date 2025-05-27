@@ -21,8 +21,11 @@ struct CommandLineArguments {
 	std::string inputfile;
 	std::string outputfile;
 
+	std::string outDirectory;
+
 	bool runexe = true;
 	bool savetemps = false;
+	bool __superts = false;
 
 	friend std::ostream& operator<<(std::ostream& os, const CommandLineArguments& c) {
 		os << std::string(c);
@@ -55,20 +58,21 @@ struct CLION_Extern {
 	}
 
 	operator std::string() const {
-		std::string str = "";
-		str += "BI? ";
-		str += (bufferinto ? "true " : "false ");
-		str += "{";
+		std::string str = "(";
 
-		for (auto& x : signature) {
-			str += magic_enum::enum_name(x);
+		int start = 0;
+		bufferinto ? start = 1 : start = 0;
+
+		for (int i = start; i < signature.size(); i++) {
+			str += magic_enum::enum_name(signature[i]);
 			str += ",";
 		}
 		if (str.size())
 			str.pop_back();
-
-		str += "}";
-
+		
+		str += ") => ";
+		str += bufferinto ? magic_enum::enum_name(signature[0]) : "VOID";
+		
 		return str;
 	}
 };

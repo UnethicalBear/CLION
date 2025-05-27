@@ -100,7 +100,7 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					c == '?'
 					)
 				{
-					std::string errormsg = "Invalid character: " + c;
+					std::string errormsg = "Invalid character CALLED FROM LEXER: " + c;
 					RaiseCLIONError(2, errormsg, i + 1);
 					return {};
 				}
@@ -133,34 +133,6 @@ static std::vector<Token> LexFile(std::vector<std::string> &ProcessedContents) {
 					IsGlobalScope = true;
 				}
 
-				/*
-				else if (c == '(' || c == ')' || c == ';' || c == '+' || c == '-' || c == '/' || c == '*' || c == ',') {
-					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
-					std::string tmp = std::string(1, c);
-					CreateToken(tmp, output, IsGlobalScope, ScopeCounter, i + 1);
-				}
-
-				// create a new token if:
-
-				// we were numeric and now we are not alphanumeric or an _, e.g. t22312_213d is allowed as a rt
-				//  but t323=23 isn't.
-				// or, create a token if we were non-alphanumeric (but not an _) and now are
-
-				else if (
-					isalnum(prev) && (!isalnum(c) and c != '_') ||
-
-					(!isalnum(prev) and prev != '_') && isalnum(c)
-					
-					) {
-
-					// switch from a number to a non-number e.g. x==1
-					CreateToken(tmpBuffer, output, IsGlobalScope, ScopeCounter, i + 1);
-					tmpBuffer += c;
-				}
-				else if (c != '\t' && c != ' ' && c != '\n') {
-					tmpBuffer += c;
-				}
-				*/
 				else {
 					tmpBuffer += c;
 				}
@@ -204,48 +176,58 @@ static std::vector<std::vector<Token>> SeperateStatments(std::vector<Token>& Lex
 	return output;
 }
 
-static void AssembleAndRun(bool run, bool savetemps) {
-	const char* cmd;
+static void AssembleAndRun(CommandLineArguments &c) {
+	std::string asmFile = c.outDirectory + "/out.asm";
+	std::string objFile = c.outDirectory + "/" + c.outputfile + ".obj";
+	std::string exeFile = c.outDirectory + "/" + c.outputfile + ".exe";
 
-	if (run) {
-		cmd = "nasm -f win32 -o out/out.obj out/out.asm && gcc -o out/out out/out.obj && cd out && out.exe";
+	if (c.target == win32) {
+		std::string asmcmd = "nasm -f win32 -o " + objFile + " " + asmFile;
+		system(asmcmd.c_str());
+
+		std::string linkcmd = "gcc -o" + exeFile + " " + objFile;
+		system(linkcmd.c_str());
+
+		std::string runcmd = "cd " + c.outDirectory + " && " + exeFile;
+
 		std::cout << "=================================Output=================================" << std::endl;
+
+		system(runcmd.c_str());
 	}
-	else
-		cmd = "nasm -f win32 -o out/out.obj out/out.asm && gcc -o out/out out/out.obj";
 
-	//system("cls");
-	system(cmd);
+	/*
+	system("cls");
 
-	//FILE* pipe = _popen(cmd, "r");
-	//if (!pipe) {
-	//	std::cerr << "Failed to run command\n";
-	//	return;
-	//}
+	FILE* pipe = _popen(cmd, "r");
+	if (!pipe) {
+		std::cerr << "Failed to run command\n";
+		return;
+	}
 
-	//std::string output;
-	//char buffer[128];
-	//while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
-	//	output += buffer;
-	//}
+	std::string output;
+	char buffer[128];
+	while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+		output += buffer;
+	}
 
-	//_pclose(pipe);
+	_pclose(pipe);
 
-	//if (!output.empty()) {
-	//	std::cout << output;
-	//	if (output.back() != '\n') {
-	//		std::cout << "\n"; // for prettiness, ensure we only add \n if needed.
-	//	}
+	if (!output.empty()) {
+		std::cout << output;
+		if (output.back() != '\n') {
+			std::cout << "\n"; // for prettiness, ensure we only add \n if needed.
+		}
 
-	//	std::cout << "==================================Done==================================" << std::endl;
-	//	system("cd ..");
-	//}
-	//else {
-		//std::cout << "No output captured.\n";
-	//}
-	if (!savetemps) {
-		std::remove("out/out.o");
-		std::remove("out/out.asm");
+		std::cout << "==================================Done==================================" << std::endl;
+		system("cd ..");
+	}
+	else {
+		std::cout << "No output captured.\n";
+	}
+	*/
+	
+	if (!c.savetemps) {
+		std::remove(asmFile.c_str());
 	}
 }
 
@@ -276,6 +258,9 @@ int main(int argc, char**argv){
 		}
 		else if (*i == "-ts" || *i == "--tempsave") {
 			cmd.savetemps = 1;
+		}
+		else if (*i == "__sts") {
+			cmd.__superts = 1;
 		}
 		else if (*i == "-f" || *i == "--format") {
 			std::string target = *++i;
@@ -327,12 +312,12 @@ int main(int argc, char**argv){
 
 		--shutup / -su						silence output (less information)
 
+		___sts								super temp save (hidden option)
+
 		The last command line argument should be the source file to compile, e.g.
 
 		clion.exe -o app -s -ts -su app.cl
 	*/
-
-
 
 	std::ifstream InputFile(cmd.inputfile);
 	if (!InputFile) {
@@ -342,8 +327,9 @@ int main(int argc, char**argv){
 	CompilerInfo cinfo;
 
 	cinfo.CompilerIncludeFolder = GetExecutablePath() + "/include/";
-	cinfo.SourceFolder = GetDirectory(cmd.inputfile);
+	cinfo.SourceFolder = GetDirectory(cmd.inputfile) + "/";
 
+	cmd.outDirectory = GetExecutablePath() + "/out";
 
 	if (cmd.target == win32) {
 		cinfo.Macros.insert({ "_WIN32", "" });
@@ -366,23 +352,29 @@ int main(int argc, char**argv){
 		cinfo.Macros.insert({ "_x64", "" });
 	}
 
-
 	auto lines = PreProcess(SplitLines(cmd.inputfile), cinfo);
 
-	std::ofstream tempFileWriter("out/" + cmd.inputfile + ".cltmp");
+	if (cmd.__superts) {
+		std::ofstream tempFileWriter(GetExecutablePath() + "/out/out.cltmp");
 
-	for (auto& y : lines) {
-		tempFileWriter << y << "\n";
+		for (auto& line : lines) {
+			tempFileWriter << line << "\n";
+		}
+		tempFileWriter.close();
 	}
 
-	tempFileWriter.close();
-
-	/*for (auto& ex : cinfo.ExternFunctions) {
-			std::cout << "EXTERN: " << ex.first << " = " << ex.second << "\n";
-	}*/
+	std::cout << "\n\nDeclared Extern Functions:\n";
+	for (auto& ex : cinfo.ExternFunctions) {
+			std::cout << "\textern: " << ex.first << " " << ex.second << "\n";
+	}
+	std::cout << "\nLinking to Static Libraries:\n";
+	for (auto& ex : cinfo.CompilerLibLink) {
+		std::cout << "\tlib: " << ex << "\n";
+	}
+	std::cout << "\n";
 
 	AssemblyWriter AssemblyHandler;
-	AssemblyHandler.Begin("out/out.asm");
+	AssemblyHandler.Begin(GetExecutablePath() + "/out/out.asm");
 
 	std::vector<Token> FileTokens = LexFile(lines);
 
@@ -404,5 +396,5 @@ int main(int argc, char**argv){
 	}
 
 	AssemblyHandler.Write();
-	AssembleAndRun(cmd.runexe, cmd.savetemps);
+	AssembleAndRun(cmd);
 }

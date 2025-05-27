@@ -148,9 +148,10 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="out\out.asm" />
-    <None Include="test.asm" />
-    <None Include="test.cl" />
-    <None Include="test2.cl" />
+    <None Include="src\example.cl" />
+    <None Include="src\test.cl" />
+    <None Include="src\test.clh" />
+    <None Include="src\test2.cl" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

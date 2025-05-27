@@ -355,10 +355,10 @@ private:
 
 public:
 	void Begin(std::string outfile) {
-		fwriter = std::ofstream("out/out.asm");
+		fwriter = std::ofstream(outfile);
 
 		if (!fwriter.good()) {
-			RaiseCLIONError(5, "Could not open out/out.asm");
+			RaiseCLIONError(5, "Could not open output directory");
 			return;
 		}
 
