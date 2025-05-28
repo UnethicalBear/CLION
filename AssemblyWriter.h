@@ -39,6 +39,7 @@ private:
 	ScopeType currentscope = GLOBAL;
 
 	std::vector<double> FloatConstsEncountered = {};
+	std::vector<std::string> StringConstsEncountered = {};
 	
 	std::set<std::string> StateDependencies = {};
 	std::set<std::string> StatesResolved = {};
@@ -117,9 +118,9 @@ private:
 
 		return { true, EvaluateRPNTokenString(InputAsRPN) };
 	}
-
+	
+	// If can compile time-evaulate, this function returns the reuslt.
 	std::pair<bool, std::string> StrCompileTimeEvaluate(std::vector<Token>& input) const {
-		// so now we know we can compile time-evaulate, time to actually do so
 		auto InputAsRPN = TokenInfixExprToRPN(input);
 
 		return { true, StrEvaluateRPNTokenString(InputAsRPN) };
@@ -164,7 +165,8 @@ private:
 			_text += "\n\tpush __cl__floatvar__" + target + "\n\tpush fmt_float_in\n\tcall _scanf\n\tadd esp, 8\n";
 		}
 		else {
-			_bss += "\t__cl__read_call_" + std::to_string(inputcallcounter) + " resb 1024";
+			//_bss += "\t__cl__read_call_" + std::to_string(inputcallcounter) + " resb 1024";
+			_text += "\n\tpush __cl__input_buf\n\tpush fmt_str\n\tcall _scanf\n\tadd esp, 8\n\tpush __cl__input_buf\n\tpush __cl__strvar__" + target + "\n\tcall _str_realloc\n\tadd esp,8";
 		}
 	}
 
@@ -211,11 +213,11 @@ private:
 		
 		auto RPN = TokenInfixExprToRPN(expr);
 
-		//std::cout << "====\n";
-		//for (auto& x : RPN) {
-		//	std::cout << x << "\n";
-		//}
-		//std::cout << "====\n";
+		/*std::cout << "====\n";
+		for (auto& x : RPN) {
+			std::cout << x << "\n";
+		}
+		std::cout << "====\n";*/
 
 
 		if (exprReturnType == INT_LITERAL) {			// integer maths
@@ -282,8 +284,8 @@ private:
 
 					std::string tokval;
 					
+					// need to force nasm into using a float even if this is an integer
 					if (tok.value.find('.') == std::string::npos) {
-						// need to force nasm into using a float
 						tokval = tok.value + ".0";
 					}
 					else {
@@ -320,6 +322,53 @@ private:
 			}
 		}
 		
+		else if (exprReturnType == STR_LITERAL) {
+			// the only thing we really can do is concatanate strings
+			std::stack<Token> RPNStack;
+
+			for (int i = 0; i < RPN.size(); i++) {
+				Token top = RPN[i];
+
+				if (top.type != M_OPERATOR) {
+					std::string a = "";
+					
+					if (top.type == RAW_TOKEN) { 
+						_text += ("\n\tpush dword [" + GetVariableASMName(top) + "]"); 
+						continue; 
+					}
+
+					// e.g. $eax is the accumulator, so these 
+					if (top.value[0] == '$') {
+						_text += "\n\tpush " + top.value.substr(1);
+					}
+
+					else {
+						// need to create a string literal in .data as we can't push a string onto thr stack
+						auto it = std::find(StringConstsEncountered.begin(), StringConstsEncountered.end(), top.value);
+						if (it != StringConstsEncountered.end()) {
+							int index = std::distance(StringConstsEncountered.begin(), it);
+
+							_text += "\n\tpush __cl__string__" + std::to_string(index);
+						}
+						else {
+							// this const doesnt exist so we need to create it
+							_text += "\n\tpush __cl__string__" + std::to_string(StringConstsEncountered.size());
+							_data += "\n\t__cl__string__" + std::to_string(StringConstsEncountered.size()) + " db \"" + top.value + "\", 0";
+							StringConstsEncountered.push_back(top.value);
+
+						}
+					}
+				}
+				else {
+					// ebx is lhs, eax is rhs (its a stack remember!)
+					if (top.value == "+") {
+						_text += "\n\tcall _clsf_concat\n\tadd esp,8\n\tpush eax";
+					}
+				}
+			}
+			_text += "\n\tpop eax\n\t";
+		}
+
 		if (exprReturnType == FLOAT_LITERAL){  // move result out of float registers and into eax.
 			std::string var = "";
 			if (ovverideLocation != "$" and ovverideLocation.size()) {
@@ -373,6 +422,8 @@ extern _malloc
 extern _strcpy
 extern _strlen
 extern _exit
+
+extern _clsf_concat
 )";
 
 		_data = R"(
@@ -440,6 +491,7 @@ _main:
 
 		_bss = R"(
 section .bss
+	__cl__input_buf resb 1024
 )";
 
 	}
@@ -535,6 +587,14 @@ __ret__:
 					if (ReplacedArgs.first == 1) { // we can compile time evaulate this function
 						ConstPrintCall(StrCompileTimeEvaluate(toPrint).second, (t0.value == "println"));
 					}
+					else {						
+						std::string location = RuntimeEvaluateExpression(printType, RTReplacedArgs.second);
+
+						_text += "\n\tpush eax\n\tpush fmt_str";	// no need to push eax because the result will be in eax
+						if (t0.value == "println") _text += "_nl";	// add a newline if needed
+						_text += "\n\tcall _printf\n\tadd esp, 8"; // call and align stack pointer
+					}
+
 				}
 				else if (printType == INT_LITERAL) {
 					if (ReplacedArgs.first == 1) {
@@ -688,7 +748,7 @@ __ret__:
 							_bss += "\n\t__cl__intvar__" + args.first[0].value + ": times 1 dd ?\n";// " resb 4\n";
 
 						else if (assignmentType == STR_LITERAL)
-							_bss += "\n\t__cl__strvar__" + args.first[0].value + "dq 0\n";		// strings are dynamic so we use pointes
+							_data += "\n\t__cl__strvar__" + args.first[0].value + " dq 0\n";		// strings are dynamic so we use pointes
 
 						else if (assignmentType == FLOAT_LITERAL)
 							_bss += "\n\t__cl__floatvar__" + args.first[0].value + " resq 1\n";
@@ -835,10 +895,18 @@ __ret__:
 					}
 
 					if (LHSRTReplaced.first == 1) { // can compile time evaulate the LHS
-						double LHSDouble = CompileTimeEvaluate(LHS).second;
-						if (LHSType == INT_LITERAL) {
-							_text += "\n\tmov eax, " + std::to_string((int)LHSDouble);
-
+						if (LHSType == STR_LITERAL) {
+							std::string LHSStr = StrCompileTimeEvaluate(LHS).second;
+							//_text += "\n\tmov eax, dword [__cl__strvar__" + 
+						}
+						else {
+							double LHSDouble = CompileTimeEvaluate(LHS).second;
+							if (LHSType == INT_LITERAL) {
+								_text += "\n\tmov eax, " + std::to_string((int)LHSDouble);
+							}
+							else {
+								std::cout << "float comparison for compile time LHS goes here!";
+							}
 						}
 					}
 					else { // must runtime evaulate
@@ -846,11 +914,12 @@ __ret__:
 						_text += "\n\tpop eax";
 					}
 
-					if (RHSRTReplaced.first == 1) { // can compile time evaulate the LHS
+					if (RHSRTReplaced.first == 1) { // can compile time evaulate the RHS
 						double RHSDouble = CompileTimeEvaluate(RHSReplaced.second).second;
 						if (RHSType == INT_LITERAL) {
 							_text += "\n\tmov ebx, " + std::to_string((int)RHSDouble);
 						}
+
 					}
 					else { // must runtime evaulate
 						RuntimeEvaluateExpression(RHSType, RHS);

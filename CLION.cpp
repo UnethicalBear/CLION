@@ -181,11 +181,13 @@ static void AssembleAndRun(CommandLineArguments &c) {
 	std::string objFile = c.outDirectory + "/" + c.outputfile + ".obj";
 	std::string exeFile = c.outDirectory + "/" + c.outputfile + ".exe";
 
+	std::string objLink = GetExecutablePath() + "/lib/";
+
 	if (c.target == win32) {
 		std::string asmcmd = "nasm -f win32 -o " + objFile + " " + asmFile;
 		system(asmcmd.c_str());
 
-		std::string linkcmd = "gcc -o" + exeFile + " " + objFile;
+		std::string linkcmd = "gcc -o" + exeFile + " " + objFile + " -L" + objLink + " -lCLIONclsf";
 		system(linkcmd.c_str());
 
 		std::string runcmd = "cd " + c.outDirectory + " && " + exeFile;
